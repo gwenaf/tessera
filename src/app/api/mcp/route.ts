@@ -292,7 +292,11 @@ async function handle(req: NextRequest): Promise<Response> {
 
   await server.connect(transport);
   try {
-    return await transport.handleRequest(mcpRequest);
+    const res = await transport.handleRequest(mcpRequest);
+    // Bufferise la réponse (SSE/JSON) : Next doit la renvoyer comme Response neuve
+    const body = await res.text();
+    console.log(`[mcp] ${req.method} -> ${res.status} ${res.headers.get("content-type") ?? ""} (${body.length} o)`);
+    return new NextResponse(body, { status: res.status, headers: res.headers });
   } finally {
     await server.close().catch(() => {});
   }
