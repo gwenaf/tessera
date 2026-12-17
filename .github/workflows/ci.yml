@@ -9,23 +9,10 @@ on:
 jobs:
   test:
     name: Typecheck · Unit · Intégration · Build · E2E
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: tessera
-          POSTGRES_PASSWORD: tessera
-          POSTGRES_DB: tessera
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U tessera"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    # Runner auto-hébergé (vps-tessera) : contourne les runners hébergés bloqués
+    runs-on: self-hosted
     env:
-      DATABASE_URL: postgresql://tessera:tessera@localhost:5432/tessera
+      DATABASE_URL: postgresql://tessera:tessera@127.0.0.1:5433/tessera
       AUTH_SECRET: ci-secret-not-for-production
       AUTH_URL: http://localhost:3100
       UPLOAD_DIR: ${{ github.workspace }}/.test-uploads
@@ -36,6 +23,17 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Démarrer Postgres (conteneur jetable)
+        run: |
+          docker rm -f tessera-ci-db 2>/dev/null || true
+          docker run -d --name tessera-ci-db \
+            -e POSTGRES_USER=tessera -e POSTGRES_PASSWORD=tessera -e POSTGRES_DB=tessera \
+            -p 127.0.0.1:5433:5432 postgres:16-alpine
+          for i in $(seq 1 30); do
+            docker exec tessera-ci-db pg_isready -U tessera >/dev/null 2>&1 && break
+            sleep 2
+          done
 
       - name: Installer les dépendances
         run: npm ci --no-audit --no-fund
@@ -66,6 +64,10 @@ jobs:
       - name: Tests E2E
         run: npm run test:e2e
 
+      - name: Nettoyage Postgres
+        if: always()
+        run: docker rm -f tessera-ci-db 2>/dev/null || true
+
       - name: Rapport Playwright (en cas d'échec)
         if: failure()
         uses: actions/upload-artifact@v4
@@ -76,7 +78,7 @@ jobs:
 
   package:
     name: Tarball tessera-widget
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
