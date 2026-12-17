@@ -1,0 +1,33 @@
+Tessera — ticketing personnel pour freelances
+Copyright (C) 2026 Gwénolé ALLAL
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program (see the LICENSE file). If not, see
+<https://www.gnu.org/licenses/agpl-3.0.html>.
+
+---
+
+Le logo (mosaïque de tesselles) est une œuvre graphique protégée par le droit
+d'auteur (© 2026 Gwénolé ALLAL), sans formalité de dépôt. Le nom « Tessera »
+n'est PAS une marque déposée (aucun dépôt INPI à ce jour) ; il est néanmoins
+réservé comme signe distinctif non enregistré, protégé notamment contre la
+concurrence déloyale. Un dépôt de marque à l'INPI est recommandé pour
+renforcer cette protection.
+
+La licence AGPL-3.0-or-later ne couvre pas ces signes distinctifs : toute
+version dérivée doit utiliser un nom et un logo différents, tout en
+conservant une mention « dérivé de Tessera » dans sa documentation.
+
+Licence commerciale : une version payante ou fermée de Tessera (ou d'un
+logiciel dérivé) n'est possible que par licence écrite explicite du
+titulaire des droits. Contact : voir README.md.

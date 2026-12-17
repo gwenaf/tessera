@@ -1,0 +1,127 @@
+# Tessera
+
+Ticketing personnel pour freelances : vos clients signalent bugs et demandes de features **directement depuis leur application web** (widget embarqué avec capture d'écran masquable), et vous gérez tout depuis une interface admin privée.
+
+## Licence
+
+**AGPL-3.0-or-later** — Copyright (C) 2026 Gwénolé ALLAL. Voir [`LICENSE`](LICENSE) (texte intégral),
+[`NOTICE`](NOTICE) et en-tête SPDX de chaque fichier source.
+
+Conséquence clé de l'AGPL : **toute mise à disposition en réseau (SaaS) compte comme une distribution**
+et oblige à divulguer le source complet. Une version commerciale fermée n'est possible que par
+licence écrite du titulaire.
+
+## Identité visuelle
+
+- **Logo** : mosaïque 2×2 de tesselles antiques avec point accent — [`public/logo.svg`](public/logo.svg),
+  favicon [`src/app/icon.svg`](src/app/icon.svg), carte de partage [`public/og-image.svg`](public/og-image.svg)
+- **Couleur primaire** : indigo `#4F46E5` (hover `#4338CA`), fond slate `#F8FAFC`, texte `#0F172A`
+- **Typographie** : pile système (`ui-sans-serif, system-ui, Segoe UI, Roboto`), titres gras `tracking-tight`
+- Le nom « Tessera » et le logo sont des signes distinctifs réservés (voir [`NOTICE`](NOTICE)) :
+  logo protégé par le droit d'auteur, nom non déposé à l'INPI mais réservé contre la concurrence
+  déloyale. Tout fork doit se rebrander et créditer « dérivé de Tessera — (C) 2026 Gwénolé ALLAL ».
+
+## Architecture
+
+- **Next.js 15 (App Router) + Prisma + PostgreSQL**, auto-hébergé via Docker Compose
+- **Interface admin** (`/admin`) : protégée par login (NextAuth), liste/filtres des tickets, détail avec captures d'écran, commentaires, statuts, activité
+- **Widget embarqué** (`/widget.js`) : à intégrer dans le site du client — bouton flottant → modale → capture d'écran (html2canvas) → envoi
+- **API publique** (`POST /api/public/tickets`) : protégée par clé d'intégration par projet + origines autorisées (CORS) + rate limiting
+
+## Démarrage rapide (Docker)
+
+```bash
+cp .env.example .env   # puis éditer les valeurs (AUTH_SECRET, SMTP, ADMIN_EMAIL/ADMIN_PASSWORD)
+docker compose up -d --build
+```
+
+L'app tourne sur http://localhost:3000 — connectez-vous avec `ADMIN_EMAIL` / `ADMIN_PASSWORD` du `.env`.
+
+## Intégrer le widget chez un client
+
+1. Créez un **Projet** dans l'admin (`/admin/projects` → Nouveau projet) — cela génère une clé publique
+2. Copiez le snippet proposé et collez-le dans le HTML de l'application du client :
+
+```html
+<script src="https://tessera.ton-domaine.fr/widget.js"
+        data-project-key="CLE_PUBLIQUE_DU_PROJET"
+        data-button-label="Signaler un bug"
+        defer></script>
+```
+
+3. Optionnel : restreignez les origines autorisées dans les paramètres du projet
+
+### Masquer les champs sensibles dans la capture
+
+- Côté développeur du client : ajoutez `data-tessera-mask` sur les éléments sensibles (ils seront noircis)
+- Côté utilisateur final : bouton **Masquer des zones** dans la modale, puis clic sur la page pour noircir/annuler une zone
+
+## Développement local (hors Docker)
+
+```bash
+npm install
+cp .env.example .env          # DATABASE_URL sur un Postgres local
+npx prisma db push
+npx tsx prisma/seed.ts        # crée l'utilisateur admin
+npm run dev
+```
+
+## Variables d'environnement
+
+| Variable | Rôle |
+|---|---|
+| `DATABASE_URL` | Connexion Postgres |
+| `AUTH_SECRET` | Secret NextAuth (chaîne aléatoire longue) |
+| `AUTH_URL` | URL publique de Tessera (ex: `https://tessera.ton-domaine.fr`) |
+| `UPLOAD_DIR` | Dossier de stockage des captures (volume Docker) |
+| `SMTP_HOST/PORT/USER/PASS/FROM` | Envoi des notifications email (optionnel) |
+| `ADMIN_EMAIL` | Email de connexion admin + destinataire des notifications |
+| `ADMIN_PASSWORD` | Mot de passe initial de l'admin (seed) |
+
+## Flux d'un ticket
+
+`Widget (site client) → POST /api/public/tickets (clé projet + CORS + rate limit) → Ticket + capture stockée → notification email → traitement dans /admin`
+
+## Serveur MCP signé pour agents IA
+
+Tessera expose un endpoint **MCP Streamable HTTP** signé : `/api/mcp`.
+
+1. Créez un agent dans l'admin (`/admin/agents` → Agents IA) : un `keyId` et un `secret` HMAC sont générés (secret affiché une seule fois)
+2. L'agent signe chaque requête : `signature = HMAC-SHA256(secret, "<timestamp>\n<METHOD>\n<path>\n<sha256(body)>")` envoyée en headers
+   `x-tessera-key-id`, `x-tessera-timestamp` (ms), `x-tessera-signature` (hex). Fenêtre de validité : ±5 min.
+
+**Tools exposés** : `list_projects`, `list_tickets` (filtres statut/type/priorité/projet/recherche), `get_ticket`, `create_ticket`, `update_ticket_status`, `update_ticket_priority`, `update_ticket_type`, `add_comment`.
+
+### Exemple de client signé (Node)
+
+```js
+const crypto = require("crypto");
+
+const KEY_ID = "tessera_…";   // copié depuis l'admin
+const SECRET = "…";            // secret hex, affiché une seule fois
+
+async function mcpCall(url, method, params) {
+  const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
+  const path = new URL(url).pathname;
+  const ts = Date.now().toString();
+  const bodyHash = crypto.createHash("sha256").update(body).digest("hex");
+  const sig = crypto.createHmac("sha256", SECRET).update([ts, "POST", path, bodyHash].join("\n")).digest("hex");
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "x-tessera-key-id": KEY_ID,
+      "x-tessera-timestamp": ts,
+      "x-tessera-signature": sig,
+    },
+    body,
+  });
+  return res.json();
+}
+
+// Lister les tickets ouverts :
+console.log(await mcpCall("https://tessera.ton-domaine.fr/api/mcp", "tools/call", {
+  name: "list_tickets", arguments: { status: "OPEN", limit: 10 },
+}));
+```

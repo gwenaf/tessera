@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <!-- Carte de partage (OG) Tessera -->
+  <!-- Copyright (C) 2026 Gwénolé ALLAL — SPDX-License-Identifier: AGPL-3.0-or-later -->
+  <rect width="1200" height="630" fill="#0F172A"/>
+  <rect x="120" y="175" width="140" height="140" rx="30" fill="#4F46E5"/>
+  <rect x="276" y="175" width="140" height="140" rx="30" fill="#818CF8"/>
+  <rect x="120" y="331" width="140" height="140" rx="30" fill="#818CF8"/>
+  <rect x="276" y="331" width="140" height="140" rx="30" fill="#C7D2FE"/>
+  <circle cx="346" cy="401" r="24" fill="#4F46E5"/>
+  <text x="480" y="330" font-family="ui-sans-serif, system-ui, Segoe UI, Roboto, sans-serif" font-size="96" font-weight="800" fill="#F8FAFC" letter-spacing="-2">Tessera</text>
+  <text x="484" y="420" font-family="ui-sans-serif, system-ui, Segoe UI, Roboto, sans-serif" font-size="34" fill="#94A3B8">Ticketing freelance — bug reports avec capture d'écran embarquée</text>
+</svg>

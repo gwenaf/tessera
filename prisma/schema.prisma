@@ -1,0 +1,112 @@
+// Copyright (C) 2026 Gwénolé ALLAL — SPDX-License-Identifier: AGPL-3.0-or-later
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String
+  createdAt DateTime @default(now())
+}
+
+model Project {
+  id             String   @id @default(cuid())
+  name           String
+  description    String?
+  embedKey       String   @unique // clé publique envoyée par le widget
+  allowedOrigins String[] // origines autorisées pour le CORS (ex: https://app.client.fr)
+  createdAt      DateTime @default(now())
+  tickets        Ticket[]
+}
+
+enum TicketType {
+  BUG
+  FEATURE
+  QUESTION
+  OTHER
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model Ticket {
+  id            String       @id @default(cuid())
+  project       Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId     String
+  title         String
+  description   String
+  type          TicketType   @default(BUG)
+  status        TicketStatus @default(OPEN)
+  priority      Priority     @default(MEDIUM)
+  tags          String[]
+  url           String?
+  userAgent     String?
+  viewport      String?
+  reporterName  String?
+  reporterEmail String?
+  consoleLogs   String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  attachments   Attachment[]
+  comments      Comment[]
+  activities    Activity[]
+}
+
+model Attachment {
+  id        String   @id @default(cuid())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketId  String
+  filename  String
+  mime      String
+  size      Int
+  path      String // chemin relatif sous UPLOAD_DIR
+  createdAt DateTime @default(now())
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketId   String
+  author     String
+  body       String
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model McpAgent {
+  id         String    @id @default(cuid())
+  name       String
+  keyId      String    @unique // identifiant public de l'agent (header x-tessera-key-id)
+  secret     String // secret HMAC — affiché une seule fois à la création
+  active     Boolean   @default(true)
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketId  String
+  kind      String // TICKET_CREATED, STATUS_CHANGED, PRIORITY_CHANGED, TYPE_CHANGED, COMMENT_ADDED, ATTACHMENT_ADDED
+  message   String
+  createdAt DateTime @default(now())
+}
