@@ -38,6 +38,24 @@ export async function createAgent(input: {
   return { ...creds, clientId, clientSecret }; // secrets renvoyés une seule fois
 }
 
+// Active OAuth pour un agent créé avant cette feature : génère clientId + clientSecret (renvoyés une fois)
+export async function enableOAuth(agentId: string): Promise<{ clientId: string; clientSecret: string }> {
+  await requireAdmin();
+  const agent = await prisma.mcpAgent.findUnique({ where: { id: agentId } });
+  if (!agent) throw new Error("Agent introuvable");
+  if (agent.clientId && agent.clientSecretHash) {
+    return { clientId: agent.clientId, clientSecret: "" }; // déjà actif, secret non stocké en clair
+  }
+  const clientId = newClientId();
+  const clientSecret = newClientSecret();
+  await prisma.mcpAgent.update({
+    where: { id: agentId },
+    data: { clientId, clientSecretHash: hashClientSecret(clientSecret) },
+  });
+  revalidatePath("/admin/agents");
+  return { clientId, clientSecret };
+}
+
 export async function updateRedirectUris(agentId: string, csv: string) {
   await requireAdmin();
   const redirectUris = csv

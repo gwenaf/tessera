@@ -9,6 +9,9 @@ import { useState, Suspense } from "react";
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const callbackUrl = searchParams.get("callbackUrl") ?? "/admin";
+  // Sécurité : callbackUrl doit rester sur cette origine
+  const safeCallback = callbackUrl.startsWith("/") && !callbackUrl.startsWith("//") ? callbackUrl : "/admin";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accessKey, setAccessKey] = useState("");
@@ -34,7 +37,7 @@ function LoginForm() {
     if (res?.error) {
       setError("Identifiants invalides.");
     } else {
-      router.push("/admin");
+      router.push(safeCallback);
       router.refresh();
     }
   }

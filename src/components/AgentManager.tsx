@@ -5,7 +5,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { McpAgent } from "@prisma/client";
-import { createAgent, revokeAgent, reactivateAgent, regenerateAgentSecret, deleteAgent, updateRedirectUris, regenerateClientSecret } from "@/actions/agents";
+import { createAgent, revokeAgent, reactivateAgent, regenerateAgentSecret, deleteAgent, updateRedirectUris, regenerateClientSecret, enableOAuth } from "@/actions/agents";
 import CopyButton from "@/components/CopyButton";
 import { formatDate, timeAgo } from "@/lib/utils";
 
@@ -18,6 +18,7 @@ export default function AgentManager({ agents }: { agents: McpAgent[] }) {
   const [created, setCreated] = useState<CreatedCreds | null>(null);
   const [regenSecret, setRegenSecret] = useState<string | null>(null);
   const [regenClientSecret, setRegenClientSecret] = useState<string | null>(null);
+  const [oauthCreds, setOauthCreds] = useState<{ clientId: string; clientSecret: string } | null>(null);
   const [urisDraft, setUrisDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
@@ -94,6 +95,25 @@ export default function AgentManager({ agents }: { agents: McpAgent[] }) {
             <CopyButton text={regenSecret} label="Copier" />
           </div>
           <button onClick={() => setRegenSecret(null)} className="mt-2 text-xs font-semibold text-amber-700 underline">
+            J'ai copié, masquer
+          </button>
+        </div>
+      )}
+
+      {oauthCreds && oauthCreds.clientSecret && (
+        <div className="rounded-xl border-2 border-indigo-300 bg-indigo-50 p-5">
+          <h2 className="text-sm font-bold text-indigo-800">Credentials OAuth créés — à copier maintenant</h2>
+          <div className="mt-2 flex items-center gap-2 text-sm">
+            <span className="w-24 shrink-0 text-xs font-semibold text-slate-500">client_id</span>
+            <code className="break-all rounded bg-white px-2 py-1 text-xs">{oauthCreds.clientId}</code>
+            <CopyButton text={oauthCreds.clientId} label="Copier" />
+          </div>
+          <div className="mt-2 flex items-center gap-2 text-sm">
+            <span className="w-24 shrink-0 text-xs font-semibold text-slate-500">client_secret</span>
+            <code className="break-all rounded bg-white px-2 py-1 text-xs">{oauthCreds.clientSecret}</code>
+            <CopyButton text={oauthCreds.clientSecret} label="Copier" />
+          </div>
+          <button onClick={() => setOauthCreds(null)} className="mt-2 text-xs font-semibold text-indigo-700 underline">
             J'ai copié, masquer
           </button>
         </div>
@@ -195,7 +215,7 @@ export default function AgentManager({ agents }: { agents: McpAgent[] }) {
                     >
                       Nouveau secret HMAC
                     </button>
-                    {a.clientId && (
+                    {a.clientId ? (
                       <button
                         className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-100 disabled:opacity-50"
                         disabled={pending}
@@ -207,6 +227,19 @@ export default function AgentManager({ agents }: { agents: McpAgent[] }) {
                         }
                       >
                         Nouveau client_secret
+                      </button>
+                    ) : (
+                      <button
+                        className="rounded border border-indigo-300 bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                        disabled={pending}
+                        onClick={() =>
+                          run(async () => {
+                            const r = await enableOAuth(a.id);
+                            if (r.clientSecret) setOauthCreds(r);
+                          })
+                        }
+                      >
+                        Activer OAuth
                       </button>
                     )}
                     {a.active ? (
