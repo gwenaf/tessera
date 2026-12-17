@@ -19,6 +19,8 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
+      # Next standalone sinon se lie à l'IP résolue via $HOSTNAME (Docker) au lieu de 0.0.0.0
+      HOSTNAME: 0.0.0.0
       DATABASE_URL: postgresql://tessera:tessera@db:5432/tessera
       UPLOAD_DIR: /app/uploads
     ports:
