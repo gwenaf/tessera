@@ -1,3 +1,5 @@
+// Copyright (C) 2026 Gwénolé ALLAL — SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 
 export function base64url(input: Buffer | string): string {

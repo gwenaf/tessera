@@ -8,3 +8,8 @@ standalone/
 next-env.d.ts
 uploads/
 .DS_Store
+.test-uploads/
+test-results/
+playwright-report/
+packages/widget/node_modules/
+packages/widget/dist/

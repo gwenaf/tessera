@@ -2,6 +2,29 @@
 
 Ticketing personnel pour freelances : vos clients signalent bugs et demandes de features **directement depuis leur application web** (widget embarqué avec capture d'écran masquable), et vous gérez tout depuis une interface admin privée.
 
+## Tests (pyramide)
+
+| Niveau | Outil | Périmètre | Commande |
+|---|---|---|---|
+| Unitaire | Vitest | TOTP (RFC 6238), HMAC MCP, PKCE OAuth — 20 tests, sans I/O | `npm run test:unit` |
+| Intégration | Vitest + Postgres | `POST /api/public/tickets` (CORS, clé, types, captures), OAuth token + `/api/mcp` (Bearer, HMAC, expiry) | `npm run test:integration` |
+| E2E | Playwright | Login (clé + A2F), garde `/admin`, `/widget.js` servi | `npm run test:e2e` |
+
+Les tests d'intégration et E2E nécessitent une base : `docker compose up -d db` puis
+`DATABASE_URL=postgresql://tessera:tessera@localhost:5432/tessera npm run test:integration`.
+
+## CI/CD
+
+- **CI** (`.github/workflows/ci.yml`) : à chaque push/PR sur `main` — typecheck, tests unitaires,
+  intégration (service Postgres), build Next, build du package, E2E (Chromium), artifact du tarball `tessera-widget`
+- **Publish** (`.github/workflows/publish.yml`) : un tag `vX.Y.Z` déclenche `npm publish` de
+  `packages/widget` (secret GitHub `NPM_TOKEN` requis ; le tag doit égaler la version du package)
+
+## Package npm `tessera-widget`
+
+`packages/widget/` — wrapper `initTessera()` + composant React `<TesseraWidget />`, publié sous
+AGPL-3.0-or-later. Le `widget.js` reste servi par votre instance Tessera (pas de double hébergement).
+
 ## Licence
 
 **AGPL-3.0-or-later** — Copyright (C) 2026 Gwénolé ALLAL. Voir [`LICENSE`](LICENSE) (texte intégral),

@@ -1,3 +1,5 @@
+// Copyright (C) 2026 Gwénolé ALLAL — SPDX-License-Identifier: AGPL-3.0-or-later
+
 // TOTP RFC 6238 (HMAC-SHA1, pas de 30 s, 6 chiffres) — implémentation autonome, zéro dépendance.
 import { createHmac, timingSafeEqual } from "crypto";
 

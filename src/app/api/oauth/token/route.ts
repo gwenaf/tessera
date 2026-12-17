@@ -1,3 +1,5 @@
+// Copyright (C) 2026 Gwénolé ALLAL — SPDX-License-Identifier: AGPL-3.0-or-later
+
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { hashClientSecret, hashToken, newAccessToken, TOKEN_TTL_SECONDS, verifyPkce } from "@/lib/oauth";
