@@ -109,7 +109,8 @@ npm run dev
 |---|---|
 | `DATABASE_URL` | Connexion Postgres |
 | `AUTH_SECRET` | Secret NextAuth (chaîne aléatoire longue) |
-| `ADMIN_ACCESS_KEY` | **Clé d'accès admin** (auth principale, `openssl rand -hex 32`) — comparée en temps constant |
+| `ADMIN_ACCESS_KEY` | Clé d'accès admin (auth principale, `openssl rand -hex 32`) — comparée en temps constant |
+| `ADMIN_TOTP_SECRET` | Secret TOTP base32 (`openssl rand -base32 20`) — si défini, un code A2F à 6 chiffres est exigé à chaque connexion. URI pour l'app d'authentification : `otpauth://totp/Tessera:admin?secret=...&issuer=Tessera` |
 | `AUTH_URL` | URL publique de Tessera (ex: `https://tessera.ton-domaine.fr`) |
 | `UPLOAD_DIR` | Dossier de stockage des captures (volume Docker) |
 | `SMTP_HOST/PORT/USER/PASS/FROM` | Envoi des notifications email (optionnel) |

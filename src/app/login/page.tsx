@@ -12,6 +12,7 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accessKey, setAccessKey] = useState("");
+  const [totp, setTotp] = useState("");
   const [useKey, setUseKey] = useState(true);
   const [error, setError] = useState<string | null>(
     searchParams.get("error") ? "Identifiants invalides." : null
@@ -26,6 +27,7 @@ function LoginForm() {
       email,
       password,
       accessKey,
+      totp,
       redirect: false,
     });
     setLoading(false);
@@ -102,6 +104,23 @@ function LoginForm() {
           </div>
         </>
       )}
+      <div>
+        <label htmlFor="totp" className="block text-sm font-medium text-slate-700">
+          Code A2F (6 chiffres)
+        </label>
+        <input
+          id="totp"
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          required
+          maxLength={6}
+          value={totp}
+          onChange={(e) => setTotp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-center text-lg tracking-widest focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+          placeholder="000000"
+        />
+      </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <button
         type="submit"
