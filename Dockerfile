@@ -2,7 +2,8 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --no-audit --no-fund
+# postinstall (prisma generate) est ignoré ici : le schéma n'est pas encore copié
+RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY . .
 RUN npx prisma generate
 RUN npm run build
