@@ -364,12 +364,29 @@
     el.__tesseraSaved = null;
   }
 
+  // Pendant la capture : masque aussi les ENFANTS des éléments tagués
+  // (html2canvas respecte visibility:hidden). La règle est retirée après capture.
+  var MASK_STYLE_ID = "tessera-mask-capture-style";
+  function injectMaskStyle() {
+    if (document.getElementById(MASK_STYLE_ID)) return;
+    var st = document.createElement("style");
+    st.id = MASK_STYLE_ID;
+    st.textContent =
+      cfg.maskSelector + " *, [" + USER_MASK_ATTR + "] * { visibility: hidden !important; }";
+    document.head.appendChild(st);
+  }
+  function removeMaskStyle() {
+    var st = document.getElementById(MASK_STYLE_ID);
+    if (st) st.remove();
+  }
+
   async function capture() {
     showMsg(cfg.labels.captureRunning, true);
     try {
       var h2c = await loadHtml2canvas();
       var masked = collectMaskedElements();
       masked.forEach(blacken);
+      injectMaskStyle(); // masque les enfants des blocs tagués pendant la capture
       var canvas;
       try {
         canvas = await h2c(document.body, {
@@ -381,6 +398,7 @@
         });
       } finally {
         masked.forEach(restore);
+        removeMaskStyle();
       }
       screenshotBlob = await new Promise(function (resolve) {
         canvas.toBlob(function (b) { resolve(b); }, "image/png");
