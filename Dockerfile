@@ -25,4 +25,4 @@ COPY --from=builder /app/.next/static ./.next/static
 RUN mkdir -p /app/uploads
 
 EXPOSE 3000
-CMD ["sh", "-c", "npx prisma db push --skip-generate && npx tsx prisma/seed.ts && node server.js"]
+CMD ["sh", "-c", "npx prisma db push --skip-generate --accept-data-loss && npx tsx prisma/seed.ts && node server.js"]
