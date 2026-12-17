@@ -100,8 +100,35 @@ model McpAgent {
   keyId      String    @unique // identifiant public de l'agent (header x-tessera-key-id)
   secret     String // secret HMAC — affiché une seule fois à la création
   active     Boolean   @default(true)
+  // Client OAuth 2.0 + PKCE (connexion MCP par navigateur / client OAuth)
+  clientId         String?  @unique
+  clientSecretHash String? // hash du secret client, affiché une seule fois à la création
+  redirectUris     String[] @default([])
   lastUsedAt DateTime?
   createdAt  DateTime  @default(now())
+  authCodes    McpAuthCode[]
+  accessTokens McpAccessToken[]
+}
+
+model McpAuthCode {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  agent         McpAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId       String
+  redirectUri   String
+  codeChallenge String // PKCE S256
+  expiresAt     DateTime
+  used          Boolean  @default(false)
+  createdAt     DateTime @default(now())
+}
+
+model McpAccessToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  agent     McpAgent @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId   String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 }
 
 model Activity {

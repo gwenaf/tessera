@@ -165,9 +165,15 @@ console.log(await mcpCall("https://tessera.ton-domaine.fr/api/mcp", "tools/call"
 }));
 ```
 
-> Le endpoint n'est **pas** OAuth (pas de `/authorize`) : chaque requête est signée en HMAC,
-> ce qu'un client HTTP générique ne peut pas faire. Pour connecter un client MCP standard
-> (Claude Desktop, Cursor, VS Code…), utilisez le **pont stdio** `scripts/mcp-bridge.ts` :
+> Deux modes d'auth coexistent sur `/api/mcp` :
+> - **OAuth 2.0 + PKCE** (recommandé pour les clients web type Le Chat) : métadonnées
+>   `/.well-known/oauth-authorization-server` et `/.well-known/oauth-protected-resource`,
+>   consentement sur `/oauth/authorize` (protégé par ta session admin A2F), échange du code
+>   sur `POST /api/oauth/token`. Chaque agent a un `client_id`/`client_secret` (créés dans
+>   `/admin/agents`) et des `redirect_uri` autorisées. Le token Bearer est valable 1 h.
+> - **HMAC par requête** (scripts, CI) : headers `x-tessera-key-id/timestamp/signature`.
+>
+> Pour un client MCP stdio (Claude Desktop, Cursor, VS Code…), le **pont** `scripts/mcp-bridge.ts` :
 >
 > ```bash
 > TESSERA_MCP_URL="https://tessera.gwenaf.fr/api/mcp" \

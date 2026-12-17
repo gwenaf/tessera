@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Gwénolé ALLAL — SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
@@ -8,7 +9,7 @@ import { prisma } from "@/lib/db";
 import { MCP_HEADERS, verifyMcpRequest } from "@/lib/mcp-auth";
 import { notifyStatusChange } from "@/lib/mail";
 import { STATUS_LABELS, PRIORITY_LABELS, TYPE_LABELS } from "@/lib/constants";
-import type { TicketStatus, TicketType, Priority } from "@prisma/client";
+import type { TicketStatus, TicketType, Priority, McpAgent } from "@prisma/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -230,39 +231,50 @@ function registerTools(server: McpServer) {
 }
 
 async function handle(req: NextRequest): Promise<Response> {
-  // --- Authentification par signature HMAC ---
-  const keyId = req.headers.get(MCP_HEADERS.keyId);
-  const timestamp = req.headers.get(MCP_HEADERS.timestamp);
-  const signature = req.headers.get(MCP_HEADERS.signature);
+  // --- Authentification : Bearer (OAuth) OU signature HMAC ---
+  const authz = req.headers.get("authorization");
+  let agent: McpAgent | null = null;
+  let rawBody = "";
 
-  const unauthorized = (message: string) =>
-    NextResponse.json(
-      { jsonrpc: "2.0", error: { code: -32001, message } },
+  if (authz?.startsWith("Bearer ")) {
+    const tokenHash = createHash("sha256").update(authz.slice(7).trim()).digest("hex");
+    const accessToken = await prisma.mcpAccessToken.findUnique({ where: { tokenHash }, include: { agent: true } });
+    if (accessToken && accessToken.expiresAt > new Date() && accessToken.agent.active) {
+      agent = accessToken.agent;
+    }
+  } else {
+    const keyId = req.headers.get(MCP_HEADERS.keyId);
+    const timestamp = req.headers.get(MCP_HEADERS.timestamp);
+    const signature = req.headers.get(MCP_HEADERS.signature);
+    if (keyId && timestamp && signature) {
+      const found = await prisma.mcpAgent.findUnique({ where: { keyId } });
+      if (found?.active) {
+        rawBody = req.method === "POST" || req.method === "PUT" || req.method === "PATCH" ? await req.text() : "";
+        const path = new URL(req.url).pathname;
+        const check = verifyMcpRequest({ secret: found.secret, timestamp, signature, method: req.method, path, body: rawBody });
+        if (check.ok) agent = found;
+      }
+    }
+  }
+
+  if (!agent) {
+    return NextResponse.json(
+      { jsonrpc: "2.0", error: { code: -32001, message: "Non authentifié : Bearer OAuth ou signature HMAC requis." } },
       {
         status: 401,
         headers: {
-          "WWW-Authenticate": 'HMAC-SHA256 realm="tessera-mcp", headers="x-tessera-key-id x-tessera-timestamp x-tessera-signature"',
+          "WWW-Authenticate":
+            'Bearer realm="tessera-mcp", resource_metadata="' + (process.env.AUTH_URL ?? "") + "/.well-known/oauth-protected-resource" + '"',
         },
       }
     );
-
-  if (!keyId || !timestamp || !signature) {
-    return unauthorized("Requête non signée. Fournissez les headers x-tessera-key-id, x-tessera-timestamp et x-tessera-signature.");
-  }
-
-  const agent = await prisma.mcpAgent.findUnique({ where: { keyId } });
-  if (!agent || !agent.active) {
-    return unauthorized("Agent inconnu ou révoqué.");
-  }
-
-  const rawBody = req.method === "POST" || req.method === "PUT" || req.method === "PATCH" ? await req.text() : "";
-  const path = new URL(req.url).pathname;
-  const check = verifyMcpRequest({ secret: agent.secret, timestamp, signature, method: req.method, path, body: rawBody });
-  if (!check.ok) {
-    return unauthorized(check.reason ?? "Signature invalide.");
   }
 
   prisma.mcpAgent.update({ where: { id: agent.id }, data: { lastUsedAt: new Date() } }).catch(() => {});
+
+  if (!rawBody && (req.method === "POST" || req.method === "PUT" || req.method === "PATCH")) {
+    rawBody = await req.text();
+  }
 
   // --- Serveur MCP stateless : une instance par requête ---
   const server = new McpServer({ name: "tessera", version: "0.1.0" });
@@ -301,8 +313,8 @@ export async function OPTIONS() {
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Accept, " + Object.values(MCP_HEADERS).join(", "),
-      "Access-Control-Expose-Headers": "Mcp-Session-Id",
+      "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization, " + Object.values(MCP_HEADERS).join(", "),
+      "Access-Control-Expose-Headers": "Mcp-Session-Id, WWW-Authenticate",
     },
   });
 }

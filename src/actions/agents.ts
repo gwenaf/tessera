@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { generateMcpCredentials } from "@/lib/mcp-auth";
+import { hashClientSecret, newClientId, newClientSecret } from "@/lib/oauth";
 
 async function requireAdmin() {
   const session = await auth();
@@ -16,15 +17,47 @@ async function requireAdmin() {
 
 const agentSchema = z.object({ name: z.string().min(1).max(100) });
 
-export async function createAgent(input: { name: string }): Promise<{ keyId: string; secret: string }> {
+export async function createAgent(input: {
+  name: string;
+}): Promise<{ keyId: string; secret: string; clientId: string; clientSecret: string }> {
   await requireAdmin();
   const parsed = agentSchema.parse(input);
   const creds = generateMcpCredentials();
+  const clientId = newClientId();
+  const clientSecret = newClientSecret();
   await prisma.mcpAgent.create({
-    data: { name: parsed.name, keyId: creds.keyId, secret: creds.secret },
+    data: {
+      name: parsed.name,
+      keyId: creds.keyId,
+      secret: creds.secret,
+      clientId,
+      clientSecretHash: hashClientSecret(clientSecret),
+    },
   });
   revalidatePath("/admin/agents");
-  return creds; // le secret n'est renvoyé qu'ici, une seule fois
+  return { ...creds, clientId, clientSecret }; // secrets renvoyés une seule fois
+}
+
+export async function updateRedirectUris(agentId: string, csv: string) {
+  await requireAdmin();
+  const redirectUris = csv
+    .split(",")
+    .map((u) => u.trim())
+    .filter(Boolean)
+    .slice(0, 20);
+  await prisma.mcpAgent.update({ where: { id: agentId }, data: { redirectUris } });
+  revalidatePath("/admin/agents");
+}
+
+export async function regenerateClientSecret(agentId: string): Promise<{ clientSecret: string }> {
+  await requireAdmin();
+  const clientSecret = newClientSecret();
+  await prisma.mcpAgent.update({
+    where: { id: agentId },
+    data: { clientSecretHash: hashClientSecret(clientSecret) },
+  });
+  revalidatePath("/admin/agents");
+  return { clientSecret };
 }
 
 export async function revokeAgent(agentId: string) {
