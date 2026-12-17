@@ -4,7 +4,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { timingSafeEqual } from "crypto";
-import { authenticator } from "otplib";
+import { verifyTotp } from "./totp";
 import { prisma } from "./db";
 
 function checkAccessKey(provided: string): boolean {
@@ -44,8 +44,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // Second facteur : TOTP (A2F) obligatoire si ADMIN_TOTP_SECRET est défini
         const totpSecret = process.env.ADMIN_TOTP_SECRET ?? "";
         if (totpSecret) {
-          const token = String(credentials?.totp ?? "").replace(/\s/g, "");
-          if (!token || !authenticator.verify({ token, secret: totpSecret, window: 1 })) return null;
+          const token = String(credentials?.totp ?? "");
+          if (!verifyTotp(totpSecret, token, 1)) return null;
         }
         return sessionUser;
       },
