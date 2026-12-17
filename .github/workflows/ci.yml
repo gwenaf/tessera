@@ -90,6 +90,7 @@ jobs:
       - run: npm pack
         working-directory: packages/widget
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # quota de stockage Actions peut être saturé
         with:
           name: tessera-widget-tarball
           path: packages/widget/*.tgz
