@@ -14,7 +14,7 @@
  *     primaryColor: "#4f46e5",
  *     position: "bottom-right",                   // bottom-right | bottom-left | top-right | top-left
  *     maskSelector: "[data-tessera-mask]",
- *     actions: { capture: true, mask: true, typeSelector: true, reporterFields: true },
+ *     actions: { capture: true, mask: true, typeSelector: true, reporterFields: false, title: false },
  *     allowedTypes: ["BUG", "FEATURE", "QUESTION", "OTHER"],
  *     labels: { submit: "Envoyer", cancel: "Annuler", types: { BUG: "Bug", ... } }
  *   };
@@ -40,7 +40,7 @@
     position: "bottom-right",
     maskSelector: "[data-tessera-mask]",
     html2canvasCdn: "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js",
-    actions: { capture: true, mask: true, typeSelector: true, reporterFields: true },
+    actions: { capture: true, mask: true, typeSelector: true, reporterFields: false, title: false },
     allowedTypes: ["BUG", "FEATURE", "QUESTION", "OTHER"],
     labels: {},
   };
@@ -111,6 +111,7 @@
       mask: enabled.indexOf("mask") !== -1,
       typeSelector: enabled.indexOf("typeSelector") !== -1,
       reporterFields: enabled.indexOf("reporterFields") !== -1,
+      title: enabled.indexOf("title") !== -1,
     };
   }
   if (!cfg.apiUrl) cfg.apiUrl = script.src.replace(/\/widget\.js(\?.*)?$/, "").replace(/\/$/, "");
@@ -254,6 +255,7 @@
     maskBtn.style.display = cfg.actions.mask ? "" : "none";
     modal.querySelector(".tw-f-type").style.display = cfg.actions.typeSelector ? "" : "none";
     modal.querySelector(".tw-f-reporter").style.display = cfg.actions.reporterFields ? "" : "none";
+    modal.querySelector(".tw-f-title").style.display = cfg.actions.title ? "" : "none";
     modal.querySelector(".tw-f-shot").style.display = cfg.actions.capture || cfg.actions.mask ? "" : "none";
     // Met à jour les options de type si allowedTypes a changé
     var sel = modal.querySelector('[name="type"]');
@@ -421,11 +423,19 @@
   /* ---------- Envoi ---------- */
   async function submit() {
     hideMsg();
-    var title = modal.querySelector('[name="title"]').value.trim();
     var description = modal.querySelector('[name="description"]').value.trim();
-    if (!title || !description) {
+    var title = modal.querySelector('[name="title"]').value.trim();
+    if (cfg.actions.title && !title) {
       showMsg(cfg.labels.needFields, false);
       return;
+    }
+    if (!description) {
+      showMsg(cfg.labels.needFields, false);
+      return;
+    }
+    // Titre auto-généré si le champ est masqué : "host/path · date"
+    if (!cfg.actions.title) {
+      title = window.location.host + window.location.pathname + " · " + new Date().toLocaleString("fr-FR");
     }
     submitBtn.disabled = true;
     submitBtn.textContent = cfg.labels.sending;
@@ -453,7 +463,7 @@
       if (!res.ok) throw new Error(json.error || "Erreur " + res.status);
       showMsg(cfg.labels.sentOk + (json.shortId || json.id || ""), true);
       setTimeout(closeModal, 1600);
-      modal.querySelector('[name="title"]').value = "";
+      if (cfg.actions.title) modal.querySelector('[name="title"]').value = "";
       modal.querySelector('[name="description"]').value = "";
       screenshotBlob = null;
       previewEl.innerHTML = "";

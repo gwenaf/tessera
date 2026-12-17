@@ -80,7 +80,8 @@ Le widget se configure par `window.TESSERA_CONFIG` (avant le script), par attrib
 | `actions.capture` | `true` | Bouton de capture d'écran |
 | `actions.mask` | `true` | Mode masquage des zones sensibles |
 | `actions.typeSelector` | `true` | Sélecteur de type de ticket |
-| `actions.reporterFields` | `true` | Champs nom/email du signalant |
+| `actions.title` | `false` | Champ titre (sinon auto-généré : `host/path · date`) |
+| `actions.reporterFields` | `false` | Champs nom/email du signalant |
 | `allowedTypes` | les 4 types | Types proposés (imposé aussi par l'API) |
 | `allowScreenshots` (projet) | `true` | Si `false`, l'API refuse toute capture (réglage admin) |
 | `labels` | français | Toute chaîne de l'interface (i18n) |

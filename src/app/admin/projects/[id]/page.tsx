@@ -17,7 +17,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   if (!project) notFound();
 
   const origin = process.env.AUTH_URL ?? "https://tessera.ton-domaine.fr";
-  const actions = ["typeSelector", "reporterFields", "mask"];
+  const actions = ["typeSelector", "mask"];
   if (project.allowScreenshots) actions.unshift("capture");
   const snippet = `<script src="${origin}/widget.js"
         data-project-key="${project.embedKey}"
