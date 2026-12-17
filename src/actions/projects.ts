@@ -65,3 +65,22 @@ export async function deleteProject(projectId: string) {
   await prisma.project.delete({ where: { id: projectId } });
   revalidatePath("/admin/projects");
 }
+
+const ALL_TYPES = ["BUG", "FEATURE", "QUESTION", "OTHER"] as const;
+
+export async function updateProjectConfig(
+  projectId: string,
+  input: { allowScreenshots: boolean; allowedTypes: string[] }
+) {
+  await requireAdmin();
+  const allowedTypes = input.allowedTypes.filter((t): t is (typeof ALL_TYPES)[number] =>
+    (ALL_TYPES as readonly string[]).includes(t)
+  );
+  if (allowedTypes.length === 0) throw new Error("Au moins un type de ticket doit être autorisé.");
+  await prisma.project.update({
+    where: { id: projectId },
+    data: { allowScreenshots: input.allowScreenshots, allowedTypes },
+  });
+  revalidatePath(`/admin/projects/${projectId}`);
+  revalidatePath("/admin/projects");
+}

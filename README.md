@@ -51,6 +51,43 @@ L'app tourne sur http://localhost:3000 — connectez-vous avec `ADMIN_EMAIL` / `
 
 3. Optionnel : restreignez les origines autorisées dans les paramètres du projet
 
+### Configurer le widget (self-host)
+
+Le widget se configure par `window.TESSERA_CONFIG` (avant le script), par attributs `data-*`
+(sur la balise `<script>`, prioritaires) ou par `TesseraWidget.init({...})` après chargement :
+
+```html
+<script>
+  window.TESSERA_CONFIG = {
+    apiUrl: "https://tessera.mon-domaine.fr", // serveur Tessera (défaut : origine du widget.js)
+    projectKey: "CLE_PUBLIQUE_DU_PROJET",
+    buttonLabel: "Signaler un bug",
+    primaryColor: "#4f46e5",
+    position: "bottom-right", // bottom-left | top-right | top-left
+    maskSelector: "[data-tessera-mask]",
+    actions: { capture: true, mask: true, typeSelector: true, reporterFields: true },
+    allowedTypes: ["BUG", "FEATURE", "QUESTION", "OTHER"],
+    labels: { submit: "Envoyer", cancel: "Annuler", types: { BUG: "Bug" } }, // i18n partielle
+  };
+</script>
+<script src="https://tessera.mon-domaine.fr/widget.js" defer></script>
+```
+
+| Option | Défaut | Rôle |
+|---|---|---|
+| `apiUrl` | origine du `widget.js` | Serveur d'envoi des tickets |
+| `projectKey` | — | Clé publique du projet (obligatoire) |
+| `actions.capture` | `true` | Bouton de capture d'écran |
+| `actions.mask` | `true` | Mode masquage des zones sensibles |
+| `actions.typeSelector` | `true` | Sélecteur de type de ticket |
+| `actions.reporterFields` | `true` | Champs nom/email du signalant |
+| `allowedTypes` | les 4 types | Types proposés (imposé aussi par l'API) |
+| `allowScreenshots` (projet) | `true` | Si `false`, l'API refuse toute capture (réglage admin) |
+| `labels` | français | Toute chaîne de l'interface (i18n) |
+
+Les réglages `allowScreenshots` et `allowedTypes` sont aussi **imposés côté serveur** par
+`POST /api/public/tickets` : un widget modifié côté client ne peut pas les contourner.
+
 ### Masquer les champs sensibles dans la capture
 
 - Côté développeur du client : ajoutez `data-tessera-mask` sur les éléments sensibles (ils seront noircis)

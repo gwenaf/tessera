@@ -18,13 +18,15 @@ model User {
 }
 
 model Project {
-  id             String   @id @default(cuid())
-  name           String
-  description    String?
-  embedKey       String   @unique // clé publique envoyée par le widget
-  allowedOrigins String[] // origines autorisées pour le CORS (ex: https://app.client.fr)
-  createdAt      DateTime @default(now())
-  tickets        Ticket[]
+  id               String   @id @default(cuid())
+  name             String
+  description      String?
+  embedKey         String   @unique // clé publique envoyée par le widget
+  allowedOrigins   String[] // origines autorisées pour le CORS (ex: https://app.client.fr)
+  allowScreenshots Boolean  @default(true) // captures d'écran acceptées par l'API
+  allowedTypes     String[] @default(["BUG", "FEATURE", "QUESTION", "OTHER"]) // types de tickets autorisés
+  createdAt        DateTime @default(now())
+  tickets          Ticket[]
 }
 
 enum TicketType {

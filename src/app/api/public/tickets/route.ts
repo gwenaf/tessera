@@ -105,6 +105,14 @@ export async function POST(req: NextRequest) {
   }
   const data = parsed.data;
 
+  // Règles imposées par le projet (config serveur, indépendante du widget)
+  if (!project.allowedTypes.includes(data.type)) {
+    return NextResponse.json(
+      { error: `Type de ticket non autorisé pour ce projet : ${data.type}` },
+      { status: 422, headers }
+    );
+  }
+
   const tags = (data.tags ?? "")
     .split(",")
     .map((t) => t.trim().toLowerCase())
@@ -131,9 +139,15 @@ export async function POST(req: NextRequest) {
     include: { project: true },
   });
 
-  // Capture d'écran (optionnelle)
+  // Capture d'écran (optionnelle, peut être désactivée côté projet)
   const file = form.get("screenshot");
   if (file && typeof file === "object" && "size" in file && file.size > 0) {
+    if (!project.allowScreenshots) {
+      return NextResponse.json(
+        { error: "Les captures d'écran sont désactivées pour ce projet." },
+        { status: 422, headers }
+      );
+    }
     const f = file as File;
     if (!f.type.startsWith("image/")) {
       return NextResponse.json({ error: "La capture doit être une image." }, { status: 422, headers });

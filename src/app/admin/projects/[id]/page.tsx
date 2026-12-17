@@ -17,9 +17,13 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   if (!project) notFound();
 
   const origin = process.env.AUTH_URL ?? "https://tessera.ton-domaine.fr";
+  const actions = ["typeSelector", "reporterFields", "mask"];
+  if (project.allowScreenshots) actions.unshift("capture");
   const snippet = `<script src="${origin}/widget.js"
         data-project-key="${project.embedKey}"
         data-button-label="Signaler un bug"
+        data-actions="${actions.join(",")}"
+        data-allowed-types="${project.allowedTypes.join(",")}"
         defer></script>`;
 
   return (
