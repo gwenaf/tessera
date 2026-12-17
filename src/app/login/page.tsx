@@ -11,6 +11,8 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [accessKey, setAccessKey] = useState("");
+  const [useKey, setUseKey] = useState(true);
   const [error, setError] = useState<string | null>(
     searchParams.get("error") ? "Identifiants invalides." : null
   );
@@ -23,6 +25,7 @@ function LoginForm() {
     const res = await signIn("credentials", {
       email,
       password,
+      accessKey,
       redirect: false,
     });
     setLoading(false);
@@ -36,33 +39,69 @@ function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} className="mt-8 space-y-4">
-      <div>
-        <label htmlFor="email" className="block text-sm font-medium text-slate-700">
-          Email
-        </label>
-        <input
-          id="email"
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-          placeholder="toi@ton-domaine.fr"
-        />
+      <div className="flex rounded-lg border border-slate-200 p-1 text-sm">
+        <button
+          type="button"
+          onClick={() => setUseKey(true)}
+          className={`flex-1 rounded-md px-3 py-1.5 font-medium ${useKey ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+        >
+          Clé d'accès
+        </button>
+        <button
+          type="button"
+          onClick={() => setUseKey(false)}
+          className={`flex-1 rounded-md px-3 py-1.5 font-medium ${!useKey ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+        >
+          Email + mot de passe
+        </button>
       </div>
-      <div>
-        <label htmlFor="password" className="block text-sm font-medium text-slate-700">
-          Mot de passe
-        </label>
-        <input
-          id="password"
-          type="password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-        />
-      </div>
+      {useKey ? (
+        <div>
+          <label htmlFor="accessKey" className="block text-sm font-medium text-slate-700">
+            Clé d'accès admin
+          </label>
+          <input
+            id="accessKey"
+            type="password"
+            required
+            value={accessKey}
+            onChange={(e) => setAccessKey(e.target.value)}
+            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            placeholder="Clé définie dans ADMIN_ACCESS_KEY"
+            autoComplete="off"
+          />
+        </div>
+      ) : (
+        <>
+          <div>
+            <label htmlFor="email" className="block text-sm font-medium text-slate-700">
+              Email
+            </label>
+            <input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              placeholder="toi@ton-domaine.fr"
+            />
+          </div>
+          <div>
+            <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+              Mot de passe
+            </label>
+            <input
+              id="password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+          </div>
+        </>
+      )}
       {error && <p className="text-sm text-red-600">{error}</p>}
       <button
         type="submit"

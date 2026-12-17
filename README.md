@@ -109,6 +109,7 @@ npm run dev
 |---|---|
 | `DATABASE_URL` | Connexion Postgres |
 | `AUTH_SECRET` | Secret NextAuth (chaîne aléatoire longue) |
+| `ADMIN_ACCESS_KEY` | **Clé d'accès admin** (auth principale, `openssl rand -hex 32`) — comparée en temps constant |
 | `AUTH_URL` | URL publique de Tessera (ex: `https://tessera.ton-domaine.fr`) |
 | `UPLOAD_DIR` | Dossier de stockage des captures (volume Docker) |
 | `SMTP_HOST/PORT/USER/PASS/FROM` | Envoi des notifications email (optionnel) |
