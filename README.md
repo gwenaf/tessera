@@ -164,3 +164,16 @@ console.log(await mcpCall("https://tessera.ton-domaine.fr/api/mcp", "tools/call"
   name: "list_tickets", arguments: { status: "OPEN", limit: 10 },
 }));
 ```
+
+> Le endpoint n'est **pas** OAuth (pas de `/authorize`) : chaque requête est signée en HMAC,
+> ce qu'un client HTTP générique ne peut pas faire. Pour connecter un client MCP standard
+> (Claude Desktop, Cursor, VS Code…), utilisez le **pont stdio** `scripts/mcp-bridge.ts` :
+>
+> ```bash
+> TESSERA_MCP_URL="https://tessera.gwenaf.fr/api/mcp" \
+> TESSERA_KEY_ID="tessera_..." TESSERA_SECRET="..." \
+> npx tsx scripts/mcp-bridge.ts
+> ```
+>
+> puis déclarez-le comme serveur MCP `stdio` dans la config de votre client. Les credentials
+> (`keyId`/`secret`) se créent dans `/admin/agents`.
