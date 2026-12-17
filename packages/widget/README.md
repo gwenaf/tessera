@@ -4,8 +4,10 @@ Widget de signalement de bugs pour [Tessera](https://github.com/gwenaf/tessera) 
 
 ## Installation
 
+Distribué en GitHub Release (pas sur npmjs) :
+
 ```bash
-npm i tessera-widget
+npm i https://github.com/gwenaf/tessera/releases/download/v0.1.0/tessera-widget-0.1.0.tgz
 ```
 
 ## Usage — vanilla

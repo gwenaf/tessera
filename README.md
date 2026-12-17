@@ -17,13 +17,22 @@ Les tests d'intégration et E2E nécessitent une base : `docker compose up -d db
 
 - **CI** (`.github/workflows/ci.yml`) : à chaque push/PR sur `main` — typecheck, tests unitaires,
   intégration (service Postgres), build Next, build du package, E2E (Chromium), artifact du tarball `tessera-widget`
-- **Publish** (`.github/workflows/publish.yml`) : un tag `vX.Y.Z` déclenche `npm publish` de
-  `packages/widget` (secret GitHub `NPM_TOKEN` requis ; le tag doit égaler la version du package)
+- **Publish** (`.github/workflows/publish.yml`) : un tag `vX.Y.Z` build `packages/widget`, vérifie que
+  le tag égale la version du package et attache le tarball à une **GitHub Release** (aucun compte ni
+  token externe : `GITHUB_TOKEN` suffit)
 
-## Package npm `tessera-widget`
+## Package `tessera-widget`
 
-`packages/widget/` — wrapper `initTessera()` + composant React `<TesseraWidget />`, publié sous
-AGPL-3.0-or-later. Le `widget.js` reste servi par votre instance Tessera (pas de double hébergement).
+`packages/widget/` — wrapper `initTessera()` + composant React `<TesseraWidget />`, distribué sous
+AGPL-3.0-or-later en GitHub Release (pas de publication npmjs). Installation :
+
+```bash
+npm i https://github.com/gwenaf/tessera/releases/download/v0.1.0/tessera-widget-0.1.0.tgz
+```
+
+Le `widget.js` reste servi par votre instance Tessera (pas de double hébergement) : l'usage courant
+reste `<script src="https://votre-tessera/widget.js" data-project-key="…">`, le package ne concerne
+que les intégrations bundler/React.
 
 ## Licence
 
