@@ -42,6 +42,7 @@ export default function ProjectSettings({ project }: { project: Project }) {
           <input
             className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
             value={origins}
+            placeholder="https://app.client.fr, https://client.fr"
             onChange={(e) => setOrigins(e.target.value)}
           />
           <button
@@ -52,6 +53,9 @@ export default function ProjectSettings({ project }: { project: Project }) {
             Enregistrer
           </button>
         </div>
+        <p className="mt-1 text-xs text-slate-400">
+          Schéma et casse sont normalisés, un hôte seul suffit (`app.client.fr`). Vide = toutes origines.
+        </p>
       </div>
       <div className="border-t border-slate-100 pt-4">
         <label className="flex items-center gap-2 text-sm text-slate-700">

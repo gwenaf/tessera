@@ -8,6 +8,7 @@ import { mkdir, writeFile } from "fs/promises";
 import { prisma } from "@/lib/db";
 import { rateLimit } from "@/lib/ratelimit";
 import { notifyNewTicket } from "@/lib/mail";
+import { isOriginAllowed } from "@/lib/origin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,8 +30,7 @@ const payloadSchema = z.object({
 });
 
 function corsHeaders(project: { allowedOrigins: string[] }, origin: string | null) {
-  const allowed =
-    project.allowedOrigins.length === 0 || (origin !== null && project.allowedOrigins.includes(origin));
+  const allowed = isOriginAllowed(project.allowedOrigins, origin);
   return {
     "Access-Control-Allow-Origin": allowed ? origin ?? "*" : "null",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -63,8 +63,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Clé d'intégration invalide." }, { status: 401, headers });
   }
 
-  const allowed = project.allowedOrigins.length === 0 || (origin !== null && project.allowedOrigins.includes(origin));
-  if (!allowed) {
+  if (!isOriginAllowed(project.allowedOrigins, origin)) {
     return NextResponse.json({ error: "Origine non autorisée pour ce projet." }, { status: 403, headers });
   }
 

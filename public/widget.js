@@ -68,6 +68,8 @@
     sending: "Envoi…",
     sentOk: "Ticket envoyé. Référence : #",
     errPrefix: "Échec : ",
+    errNetwork:
+      "serveur injoignable. Vérifiez que cette origine est autorisée pour le projet dans Tessera.",
     needFields: "Merci de renseigner un titre et une description.",
     captureRunning: "Capture en cours…",
     captureDone: "Capture jointe.",
@@ -471,7 +473,8 @@
       previewEl.innerHTML = "";
       clearBtn.style.display = "none";
     } catch (err) {
-      showMsg(cfg.labels.errPrefix + err.message, false);
+      var detail = err && err.name === "TypeError" ? cfg.labels.errNetwork : (err && err.message) || cfg.labels.errNetwork;
+      showMsg(cfg.labels.errPrefix + detail, false);
     } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = cfg.labels.submit;

@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db";
 
 let projectId: string;
 let strictProjectId: string;
+let bareProjectId: string;
 let uploadDir: string;
 
 function formRequest(fields: Record<string, string>, file?: File, headers: Record<string, string> = {}) {
@@ -38,11 +39,17 @@ beforeAll(async () => {
     data: { name: "it-strict", embedKey: "it-key-2", allowedOrigins: ["https://allowed.example"], allowedTypes: ["BUG", "FEATURE"] },
   });
   strictProjectId = strict.id;
+  // Entrée héritée saisie sans schéma : doit rester acceptée (bug « Failed to fetch »)
+  const bare = await prisma.project.create({
+    data: { name: "it-bare", embedKey: "it-key-3", allowedOrigins: ["bare.example"], allowedTypes: ["BUG"] },
+  });
+  bareProjectId = bare.id;
 });
 
 afterAll(async () => {
-  await prisma.ticket.deleteMany({ where: { projectId: { in: [projectId, strictProjectId] } } });
-  await prisma.project.deleteMany({ where: { id: { in: [projectId, strictProjectId] } } });
+  const ids = [projectId, strictProjectId, bareProjectId];
+  await prisma.ticket.deleteMany({ where: { projectId: { in: ids } } });
+  await prisma.project.deleteMany({ where: { id: { in: ids } } });
   await prisma.$disconnect();
   rmSync(uploadDir, { recursive: true, force: true });
 });
@@ -102,5 +109,24 @@ describe("POST /api/public/tickets", () => {
     );
     expect(res.status).toBe(201);
     expect(res.headers.get("access-control-allow-origin")).toBe("https://allowed.example");
+  });
+
+  it("accepte une origine autorisée saisie sans schéma en base", async () => {
+    const ok = await POST(
+      formRequest({ title: "t3", description: "d3", type: "BUG" }, undefined, {
+        "x-embed-key": "it-key-3",
+        origin: "https://bare.example",
+      })
+    );
+    expect(ok.status).toBe(201);
+    expect(ok.headers.get("access-control-allow-origin")).toBe("https://bare.example");
+
+    const ko = await POST(
+      formRequest({ title: "t4", description: "d4", type: "BUG" }, undefined, {
+        "x-embed-key": "it-key-3",
+        origin: "https://bare.example.evil.test",
+      })
+    );
+    expect(ko.status).toBe(403);
   });
 });

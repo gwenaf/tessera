@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { randomBytes } from "crypto";
+import { parseOrigins } from "@/lib/origin";
 
 async function requireAdmin() {
   const session = await auth();
@@ -23,14 +24,6 @@ const projectSchema = z.object({
   description: z.string().max(500).optional(),
   allowedOrigins: z.string().max(2000).optional(),
 });
-
-function parseOrigins(csv?: string): string[] {
-  return (csv ?? "")
-    .split(",")
-    .map((o) => o.trim())
-    .filter(Boolean)
-    .slice(0, 50);
-}
 
 export async function createProject(input: { name: string; description?: string; allowedOrigins?: string }) {
   await requireAdmin();
