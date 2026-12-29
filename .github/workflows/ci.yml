@@ -12,7 +12,7 @@ jobs:
     # Runner auto-hébergé (vps-tessera) : contourne les runners hébergés bloqués
     runs-on: self-hosted
     env:
-      DATABASE_URL: postgresql://tessera:tessera@127.0.0.1:5433/tessera
+      # DATABASE_URL est défini par l'étape « Démarrer Postgres » (port libre attribué par Docker)
       AUTH_SECRET: ci-secret-not-for-production
       AUTH_URL: http://localhost:3100
       UPLOAD_DIR: ${{ github.workspace }}/.test-uploads
@@ -29,9 +29,13 @@ jobs:
           docker rm -f tessera-ci-db 2>/dev/null || true
           docker run -d --name tessera-ci-db \
             -e POSTGRES_USER=tessera -e POSTGRES_PASSWORD=tessera -e POSTGRES_DB=tessera \
-            -p 127.0.0.1:5433:5432 postgres:16-alpine
+            -p 127.0.0.1::5432 postgres:16-alpine
+          # Port hôte libre choisi par Docker : le runner est partagé avec d'autres projets,
+          # un port fixe finit par entrer en conflit avec leurs conteneurs.
+          PORT=$(docker port tessera-ci-db 5432/tcp | head -n1 | sed 's/.*://')
+          echo "DATABASE_URL=postgresql://tessera:tessera@127.0.0.1:${PORT}/tessera" >> "$GITHUB_ENV"
           for i in $(seq 1 30); do
-            docker exec tessera-ci-db pg_isready -U tessera >/dev/null 2>&1 && break
+            docker exec tessera-ci-db pg_isready -h 127.0.0.1 -U tessera >/dev/null 2>&1 && break
             sleep 2
           done
 
