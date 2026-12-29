@@ -11,7 +11,7 @@ import { prisma } from "@/lib/db";
 import { notifyNewTicket } from "@/lib/mail";
 import { assignTicket } from "@/lib/tickets";
 
-const PREFIX = "it-mail-";
+const PREFIX = "mail-it-"; // pas "it-…" : public-tickets.test.ts purge ces projets en parallèle
 const email = (n: string) => `${PREFIX}${n}@example.test`;
 
 async function cleanup() {

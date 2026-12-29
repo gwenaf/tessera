@@ -11,7 +11,7 @@ import { computeSignature, sha256Hex } from "@/lib/mcp-auth";
 
 // Jeu de données : équipe A (P1, P2) et équipe B (P3), plus un projet sans équipe (P0).
 // admin = admin de A ; member = membre de A avec accès à P1 seulement ; other = admin de B.
-const PREFIX = "it-access-";
+const PREFIX = "access-it-"; // pas "it-…" : public-tickets.test.ts purge ces projets en parallèle
 const email = (n: string) => `${PREFIX}${n}@example.test`;
 const KEY_ID = "tessera_itaccess01";
 const SECRET = "it-access-hmac-secret";
