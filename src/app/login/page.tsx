@@ -116,13 +116,13 @@ function LoginForm() {
           type="text"
           inputMode="numeric"
           autoComplete="one-time-code"
-          required
           maxLength={6}
           value={totp}
           onChange={(e) => setTotp(e.target.value.replace(/\D/g, "").slice(0, 6))}
           className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-center text-lg tracking-widest focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           placeholder="000000"
         />
+        <p className="mt-1 text-xs text-slate-400">Laisser vide si l'A2F n'est pas activée sur votre compte.</p>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <button

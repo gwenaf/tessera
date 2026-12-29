@@ -2,34 +2,43 @@
 
 "use server";
 
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { requireActor } from "@/lib/session";
+import { projectAdminScope, teamAdminScope } from "@/lib/access";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { randomBytes } from "crypto";
 import { parseOrigins } from "@/lib/origin";
 
-async function requireAdmin() {
-  const session = await auth();
-  if (!session?.user?.email) throw new Error("Non authentifié");
-  return session.user.email;
-}
-
 function newEmbedKey() {
   return randomBytes(24).toString("hex");
 }
 
+// Les réglages d'un projet sont réservés aux admins de son équipe.
+async function requireProjectAdmin(projectId: string) {
+  const actor = await requireActor();
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, ...projectAdminScope(actor) },
+    select: { id: true },
+  });
+  if (!project) throw new Error("Projet introuvable");
+}
+
 const projectSchema = z.object({
+  teamId: z.string().min(1),
   name: z.string().min(1).max(100),
   description: z.string().max(500).optional(),
   allowedOrigins: z.string().max(2000).optional(),
 });
 
-export async function createProject(input: { name: string; description?: string; allowedOrigins?: string }) {
-  await requireAdmin();
+export async function createProject(input: { teamId: string; name: string; description?: string; allowedOrigins?: string }) {
+  const actor = await requireActor();
   const parsed = projectSchema.parse(input);
+  const team = await prisma.team.findFirst({ where: { id: parsed.teamId, ...teamAdminScope(actor) }, select: { id: true } });
+  if (!team) throw new Error("Équipe introuvable");
   const project = await prisma.project.create({
     data: {
+      teamId: team.id,
       name: parsed.name,
       description: parsed.description || null,
       allowedOrigins: parseOrigins(parsed.allowedOrigins),
@@ -41,20 +50,20 @@ export async function createProject(input: { name: string; description?: string;
 }
 
 export async function regenerateEmbedKey(projectId: string) {
-  await requireAdmin();
+  await requireProjectAdmin(projectId);
   await prisma.project.update({ where: { id: projectId }, data: { embedKey: newEmbedKey() } });
   revalidatePath(`/admin/projects/${projectId}`);
   revalidatePath("/admin/projects");
 }
 
 export async function updateAllowedOrigins(projectId: string, csv: string) {
-  await requireAdmin();
+  await requireProjectAdmin(projectId);
   await prisma.project.update({ where: { id: projectId }, data: { allowedOrigins: parseOrigins(csv) } });
   revalidatePath(`/admin/projects/${projectId}`);
 }
 
 export async function deleteProject(projectId: string) {
-  await requireAdmin();
+  await requireProjectAdmin(projectId);
   await prisma.project.delete({ where: { id: projectId } });
   revalidatePath("/admin/projects");
 }
@@ -65,7 +74,7 @@ export async function updateProjectConfig(
   projectId: string,
   input: { allowScreenshots: boolean; allowedTypes: string[] }
 ) {
-  await requireAdmin();
+  await requireProjectAdmin(projectId);
   const allowedTypes = input.allowedTypes.filter((t): t is (typeof ALL_TYPES)[number] =>
     (ALL_TYPES as readonly string[]).includes(t)
   );

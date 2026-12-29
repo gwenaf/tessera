@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { TicketStatus, TicketType, Priority } from "@prisma/client";
 import { TICKET_STATUSES, TICKET_TYPES, PRIORITIES, STATUS_LABELS, TYPE_LABELS, PRIORITY_LABELS } from "@/lib/constants";
-import { updateStatus, updatePriority, updateType, updateTags } from "@/actions/tickets";
+import { updateStatus, updatePriority, updateType, updateTags, updateAssignee } from "@/actions/tickets";
 
 type Props = {
   ticketId: string;
@@ -14,12 +14,14 @@ type Props = {
   type: TicketType;
   priority: Priority;
   tags: string[];
+  assigneeId: string | null;
+  assignees: { id: string; email: string; name: string | null }[];
 };
 
 const selectClass =
   "w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm focus:border-indigo-500 focus:outline-none";
 
-export default function TicketActions({ ticketId, status, type, priority, tags }: Props) {
+export default function TicketActions({ ticketId, status, type, priority, tags, assigneeId, assignees }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [tagsInput, setTagsInput] = useState(tags.join(", "));
@@ -44,6 +46,21 @@ export default function TicketActions({ ticketId, status, type, priority, tags }
         >
           {TICKET_STATUSES.map((s) => (
             <option key={s} value={s}>{STATUS_LABELS[s]}</option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="ticket-assignee" className="mb-1 block text-xs font-medium text-slate-500">Assigné à</label>
+        <select
+          id="ticket-assignee"
+          className={selectClass}
+          defaultValue={assigneeId ?? ""}
+          disabled={pending}
+          onChange={(e) => run(() => updateAssignee(ticketId, e.target.value || null))}
+        >
+          <option value="">Personne</option>
+          {assignees.map((u) => (
+            <option key={u.id} value={u.id}>{u.name ? `${u.name} (${u.email})` : u.email}</option>
           ))}
         </select>
       </div>

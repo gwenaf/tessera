@@ -10,12 +10,22 @@ type Current = {
   type?: TicketType;
   priority?: Priority;
   projectId?: string;
+  tag?: string;
+  assignee?: "me" | "none";
 };
 
 const selectClass =
   "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm focus:border-indigo-500 focus:outline-none";
 
-export default function TicketFilters({ projects, current }: { projects: Project[]; current: Current }) {
+export default function TicketFilters({
+  projects,
+  current,
+  canAssignToMe,
+}: {
+  projects: Project[];
+  current: Current;
+  canAssignToMe: boolean;
+}) {
   return (
     <form method="get" action="/admin" className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <div className="flex flex-col gap-1">
@@ -62,6 +72,24 @@ export default function TicketFilters({ projects, current }: { projects: Project
           {PRIORITIES.map((p) => (
             <option key={p} value={p}>{PRIORITY_LABELS[p]}</option>
           ))}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="filter-tag" className="text-xs font-medium text-slate-500">Tag</label>
+        <input
+          id="filter-tag"
+          name="tag"
+          defaultValue={current.tag ?? ""}
+          placeholder="ex. paiement"
+          className="w-32 rounded-lg border border-slate-300 px-2 py-1.5 text-sm focus:border-indigo-500 focus:outline-none"
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="filter-assignee" className="text-xs font-medium text-slate-500">Assignation</label>
+        <select id="filter-assignee" name="assignee" defaultValue={current.assignee ?? ""} className={selectClass}>
+          <option value="">Toutes</option>
+          {canAssignToMe && <option value="me">Mes tickets</option>}
+          <option value="none">Non assignés</option>
         </select>
       </div>
       <button type="submit" className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-700">

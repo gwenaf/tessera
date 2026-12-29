@@ -7,13 +7,16 @@ import { StatusBadge, TypeBadge, PriorityBadge } from "@/components/Badges";
 import TicketActions from "@/components/TicketActions";
 import CommentForm from "@/components/CommentForm";
 import { formatDate, timeAgo } from "@/lib/utils";
+import { requireActor } from "@/lib/session";
+import { projectUsersScope, ticketScope } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function TicketDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const actor = await requireActor();
   const { id } = await params;
-  const ticket = await prisma.ticket.findUnique({
-    where: { id },
+  const ticket = await prisma.ticket.findFirst({
+    where: { id, ...ticketScope(actor) },
     include: {
       project: true,
       attachments: { orderBy: { createdAt: "asc" } },
@@ -22,6 +25,11 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     },
   });
   if (!ticket) notFound();
+  const assignees = await prisma.user.findMany({
+    where: projectUsersScope(ticket.project),
+    orderBy: { email: "asc" },
+    select: { id: true, email: true, name: true },
+  });
 
   return (
     <div>
@@ -145,6 +153,8 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
             type={ticket.type}
             priority={ticket.priority}
             tags={ticket.tags}
+            assigneeId={ticket.assigneeId}
+            assignees={assignees}
           />
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="mb-2 text-sm font-semibold text-slate-700">Activité</h2>

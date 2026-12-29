@@ -24,11 +24,16 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <Link href="/admin/projects" className="text-sm font-medium text-slate-600 hover:text-indigo-600">
             Projets
           </Link>
+          <Link href="/admin/teams" className="text-sm font-medium text-slate-600 hover:text-indigo-600">
+            Équipes
+          </Link>
           <Link href="/admin/agents" className="text-sm font-medium text-slate-600 hover:text-indigo-600">
             Agents IA
           </Link>
           <div className="ml-auto flex items-center gap-3">
-            <span className="hidden text-sm text-slate-500 sm:inline">{session.user?.email}</span>
+            <Link href="/admin/account" className="hidden text-sm text-slate-500 hover:text-indigo-600 sm:inline">
+              {session.user?.email}
+            </Link>
             <LogoutButton />
           </div>
         </nav>

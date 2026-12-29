@@ -1,7 +1,9 @@
 // Copyright (C) 2026 Gwénolé ALLAL — SPDX-License-Identifier: AGPL-3.0-or-later
 
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { requireActor } from "@/lib/session";
+import { projectAdminScope, projectScope } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import CopyButton from "@/components/CopyButton";
 import ProjectSettings from "@/components/ProjectSettings";
@@ -9,12 +11,15 @@ import ProjectSettings from "@/components/ProjectSettings";
 export const dynamic = "force-dynamic";
 
 export default async function ProjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const actor = await requireActor();
   const { id } = await params;
-  const project = await prisma.project.findUnique({
-    where: { id },
+  const project = await prisma.project.findFirst({
+    where: { id, ...projectScope(actor) },
     include: { tickets: { orderBy: { createdAt: "desc" }, take: 10, select: { id: true, title: true, status: true, createdAt: true } } },
   });
   if (!project) notFound();
+  // Réglages (clé, origines, suppression) réservés aux admins de l'équipe
+  const canAdmin = (await prisma.project.count({ where: { id, ...projectAdminScope(actor) } })) > 0;
 
   const origin = process.env.AUTH_URL ?? "https://tessera.ton-domaine.fr";
   const actions = ["typeSelector", "mask"];
@@ -52,7 +57,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           </p>
         </section>
 
-        <ProjectSettings project={project} />
+        {canAdmin && <ProjectSettings project={project} />}
       </div>
 
       <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">

@@ -2,31 +2,36 @@
 
 "use server";
 
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { requireActor } from "@/lib/session";
+import { projectAdminScope, ticketScope, type Actor } from "@/lib/access";
+import { assignTicket, normalizeTags } from "@/lib/tickets";
 import { revalidatePath } from "next/cache";
 import { notifyStatusChange } from "@/lib/mail";
 import { STATUS_LABELS, PRIORITY_LABELS, TYPE_LABELS } from "@/lib/constants";
 import type { TicketStatus, TicketType, Priority } from "@prisma/client";
 import { z } from "zod";
 
-async function requireAdmin() {
-  const session = await auth();
-  if (!session?.user?.email) throw new Error("Non authentifié");
-  return session.user.email;
+// Charge un ticket uniquement s'il est dans la portée de l'acteur : un id hors portée est « introuvable ».
+async function loadTicket(actor: Actor, ticketId: string) {
+  const ticket = await prisma.ticket.findFirst({
+    where: { id: ticketId, ...ticketScope(actor) },
+    include: { project: true },
+  });
+  if (!ticket) throw new Error("Ticket introuvable");
+  return ticket;
 }
 
 export async function updateStatus(ticketId: string, status: TicketStatus) {
-  const admin = await requireAdmin();
-  const ticket = await prisma.ticket.findUnique({ where: { id: ticketId }, include: { project: true } });
-  if (!ticket) throw new Error("Ticket introuvable");
+  const actor = await requireActor();
+  const ticket = await loadTicket(actor, ticketId);
   if (ticket.status === status) return;
   const updated = await prisma.ticket.update({ where: { id: ticketId }, data: { status } });
   await prisma.activity.create({
     data: {
       ticketId,
       kind: "STATUS_CHANGED",
-      message: `Statut : ${STATUS_LABELS[ticket.status]} → ${STATUS_LABELS[status]} (par ${admin})`,
+      message: `Statut : ${STATUS_LABELS[ticket.status]} → ${STATUS_LABELS[status]} (par ${actor.label})`,
     },
   });
   await notifyStatusChange(updated, ticket.project, ticket.status);
@@ -35,16 +40,15 @@ export async function updateStatus(ticketId: string, status: TicketStatus) {
 }
 
 export async function updatePriority(ticketId: string, priority: Priority) {
-  const admin = await requireAdmin();
-  const ticket = await prisma.ticket.findUnique({ where: { id: ticketId } });
-  if (!ticket) throw new Error("Ticket introuvable");
+  const actor = await requireActor();
+  const ticket = await loadTicket(actor, ticketId);
   if (ticket.priority === priority) return;
   await prisma.ticket.update({ where: { id: ticketId }, data: { priority } });
   await prisma.activity.create({
     data: {
       ticketId,
       kind: "PRIORITY_CHANGED",
-      message: `Priorité : ${PRIORITY_LABELS[ticket.priority]} → ${PRIORITY_LABELS[priority]} (par ${admin})`,
+      message: `Priorité : ${PRIORITY_LABELS[ticket.priority]} → ${PRIORITY_LABELS[priority]} (par ${actor.label})`,
     },
   });
   revalidatePath(`/admin/tickets/${ticketId}`);
@@ -52,16 +56,15 @@ export async function updatePriority(ticketId: string, priority: Priority) {
 }
 
 export async function updateType(ticketId: string, type: TicketType) {
-  const admin = await requireAdmin();
-  const ticket = await prisma.ticket.findUnique({ where: { id: ticketId } });
-  if (!ticket) throw new Error("Ticket introuvable");
+  const actor = await requireActor();
+  const ticket = await loadTicket(actor, ticketId);
   if (ticket.type === type) return;
   await prisma.ticket.update({ where: { id: ticketId }, data: { type } });
   await prisma.activity.create({
     data: {
       ticketId,
       kind: "TYPE_CHANGED",
-      message: `Type : ${TYPE_LABELS[ticket.type]} → ${TYPE_LABELS[type]} (par ${admin})`,
+      message: `Type : ${TYPE_LABELS[ticket.type]} → ${TYPE_LABELS[type]} (par ${actor.label})`,
     },
   });
   revalidatePath(`/admin/tickets/${ticketId}`);
@@ -74,34 +77,42 @@ const commentSchema = z.object({
 });
 
 export async function addComment(ticketId: string, input: { body: string; isInternal: boolean }) {
-  const admin = await requireAdmin();
+  const actor = await requireActor();
+  await loadTicket(actor, ticketId);
   const parsed = commentSchema.parse(input);
   await prisma.comment.create({
-    data: { ticketId, author: admin, body: parsed.body, isInternal: parsed.isInternal },
+    data: { ticketId, author: actor.label, body: parsed.body, isInternal: parsed.isInternal },
   });
   await prisma.activity.create({
     data: {
       ticketId,
       kind: "COMMENT_ADDED",
-      message: parsed.isInternal ? `Note interne ajoutée (par ${admin})` : `Commentaire ajouté (par ${admin})`,
+      message: parsed.isInternal ? `Note interne ajoutée (par ${actor.label})` : `Commentaire ajouté (par ${actor.label})`,
     },
   });
   revalidatePath(`/admin/tickets/${ticketId}`);
 }
 
 export async function updateTags(ticketId: string, tagsCsv: string) {
-  await requireAdmin();
-  const tags = tagsCsv
-    .split(",")
-    .map((t) => t.trim().toLowerCase())
-    .filter(Boolean)
-    .slice(0, 20);
-  await prisma.ticket.update({ where: { id: ticketId }, data: { tags } });
+  const actor = await requireActor();
+  await loadTicket(actor, ticketId);
+  await prisma.ticket.update({ where: { id: ticketId }, data: { tags: normalizeTags(tagsCsv.split(",")) } });
   revalidatePath(`/admin/tickets/${ticketId}`);
+  revalidatePath("/admin");
+}
+
+export async function updateAssignee(ticketId: string, userId: string | null) {
+  const actor = await requireActor();
+  const ticket = await loadTicket(actor, ticketId);
+  await assignTicket(ticket, userId ? { id: userId } : null, actor);
+  revalidatePath(`/admin/tickets/${ticketId}`);
+  revalidatePath("/admin");
 }
 
 export async function deleteTicket(ticketId: string) {
-  await requireAdmin();
-  await prisma.ticket.delete({ where: { id: ticketId } });
+  const actor = await requireActor();
+  // Suppression réservée aux admins de l'équipe du projet
+  const { count } = await prisma.ticket.deleteMany({ where: { id: ticketId, project: projectAdminScope(actor) } });
+  if (count === 0) throw new Error("Ticket introuvable");
   revalidatePath("/admin");
 }

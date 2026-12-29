@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Gwénolé ALLAL — SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, it, expect } from "vitest";
-import { verifyTotp } from "@/lib/totp";
+import { newTotpSecret, totpSetup, verifyTotp } from "@/lib/totp";
 
 // Vecteurs officiels RFC 6238 (secret ASCII "12345678901234567890" en base32)
 const SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
@@ -32,5 +32,17 @@ describe("TOTP (RFC 6238)", () => {
 
   it("refuse un secret base32 invalide", () => {
     expect(verifyTotp("!!!not-base32!!!", "287082", 0, 59 * 1000)).toBe(false);
+  });
+
+  it("fournit l'URI otpauth et un QR code en image", async () => {
+    const setup = await totpSetup(SECRET, "a b@example.test");
+    expect(setup.uri).toBe(`otpauth://totp/Tessera:a%20b%40example.test?secret=${SECRET}&issuer=Tessera`);
+    expect(setup.qr).toMatch(/^data:image\/png;base64,/);
+  });
+
+  it("génère des secrets base32 de 160 bits, tous différents", () => {
+    const a = newTotpSecret();
+    expect(a).toMatch(/^[A-Z2-7]{32}$/);
+    expect(newTotpSecret()).not.toBe(a);
   });
 });

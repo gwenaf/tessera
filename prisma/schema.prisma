@@ -10,23 +10,70 @@ datasource db {
 }
 
 model User {
+  id              String       @id @default(cuid())
+  email           String       @unique
+  name            String?
+  password        String
+  totpSecret      String? // secret TOTP base32 personnel (A2F)
+  totpEnabled     Boolean      @default(false) // vrai une fois le secret confirmé par un code
+  createdAt       DateTime     @default(now())
+  memberships     TeamMember[]
+  agents          McpAgent[]
+  assignedTickets Ticket[]
+}
+
+enum TeamRole {
+  ADMIN // gère membres, invitations et projets de l'équipe ; voit tous ses projets
+  MEMBER // ne voit que les projets auxquels il a été ajouté
+}
+
+model Team {
+  id        String       @id @default(cuid())
+  name      String
+  createdAt DateTime     @default(now())
+  members   TeamMember[]
+  projects  Project[]
+  invites   Invite[]
+}
+
+model TeamMember {
+  id        String    @id @default(cuid())
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  teamId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  role      TeamRole  @default(MEMBER)
+  createdAt DateTime  @default(now())
+  projects  Project[] @relation("ProjectAccess") // accès par projet (rôle MEMBER)
+
+  @@unique([teamId, userId])
+}
+
+model Invite {
   id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
-  password  String
+  tokenHash String   @unique // sha256 du jeton envoyé par email
+  email     String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  teamId    String
+  role      TeamRole @default(MEMBER)
+  expiresAt DateTime
   createdAt DateTime @default(now())
 }
 
 model Project {
-  id               String   @id @default(cuid())
+  id               String       @id @default(cuid())
   name             String
   description      String?
-  embedKey         String   @unique // clé publique envoyée par le widget
+  embedKey         String       @unique // clé publique envoyée par le widget
   allowedOrigins   String[] // origines autorisées pour le CORS (ex: https://app.client.fr)
-  allowScreenshots Boolean  @default(true) // captures d'écran acceptées par l'API
-  allowedTypes     String[] @default(["BUG", "FEATURE", "QUESTION", "OTHER"]) // types de tickets autorisés
-  createdAt        DateTime @default(now())
+  allowScreenshots Boolean      @default(true) // captures d'écran acceptées par l'API
+  allowedTypes     String[]     @default(["BUG", "FEATURE", "QUESTION", "OTHER"]) // types de tickets autorisés
+  createdAt        DateTime     @default(now())
   tickets          Ticket[]
+  // Nullable : `prisma db push` doit passer sur une base existante. Sans équipe = visible du seul super-admin.
+  team             Team?        @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  teamId           String?
+  accessMembers    TeamMember[] @relation("ProjectAccess")
 }
 
 enum TicketType {
@@ -60,6 +107,8 @@ model Ticket {
   status        TicketStatus @default(OPEN)
   priority      Priority     @default(MEDIUM)
   tags          String[]
+  assignee      User?        @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  assigneeId    String?
   url           String?
   userAgent     String?
   viewport      String?
@@ -95,19 +144,22 @@ model Comment {
 }
 
 model McpAgent {
-  id         String    @id @default(cuid())
-  name       String
-  keyId      String    @unique // identifiant public de l'agent (header x-tessera-key-id)
-  secret     String // secret HMAC — affiché une seule fois à la création
-  active     Boolean   @default(true)
+  id               String           @id @default(cuid())
+  name             String
+  keyId            String           @unique // identifiant public de l'agent (header x-tessera-key-id)
+  secret           String // secret HMAC — affiché une seule fois à la création
+  active           Boolean          @default(true)
+  // Propriétaire : l'agent a exactement les accès de cet utilisateur. Null = agent global (super-admin).
+  owner            User?            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId          String?
   // Client OAuth 2.0 + PKCE (connexion MCP par navigateur / client OAuth)
-  clientId         String?  @unique
+  clientId         String?          @unique
   clientSecretHash String? // hash du secret client, affiché une seule fois à la création
-  redirectUris     String[] @default([])
-  lastUsedAt DateTime?
-  createdAt  DateTime  @default(now())
-  authCodes    McpAuthCode[]
-  accessTokens McpAccessToken[]
+  redirectUris     String[]         @default([])
+  lastUsedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  authCodes        McpAuthCode[]
+  accessTokens     McpAccessToken[]
 }
 
 model McpAuthCode {
@@ -135,7 +187,7 @@ model Activity {
   id        String   @id @default(cuid())
   ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   ticketId  String
-  kind      String // TICKET_CREATED, STATUS_CHANGED, PRIORITY_CHANGED, TYPE_CHANGED, COMMENT_ADDED, ATTACHMENT_ADDED
+  kind      String // TICKET_CREATED, STATUS_CHANGED, PRIORITY_CHANGED, TYPE_CHANGED, COMMENT_ADDED, ATTACHMENT_ADDED, ASSIGNED
   message   String
   createdAt DateTime @default(now())
 }

@@ -6,8 +6,8 @@ Ticketing personnel pour freelances : vos clients signalent bugs et demandes de 
 
 | Niveau | Outil | Périmètre | Commande |
 |---|---|---|---|
-| Unitaire | Vitest | TOTP (RFC 6238), HMAC MCP, PKCE OAuth — 20 tests, sans I/O | `npm run test:unit` |
-| Intégration | Vitest + Postgres | `POST /api/public/tickets` (CORS, clé, types, captures), OAuth token + `/api/mcp` (Bearer, HMAC, expiry) | `npm run test:integration` |
+| Unitaire | Vitest | TOTP (RFC 6238), HMAC MCP, PKCE OAuth, origines — sans I/O | `npm run test:unit` |
+| Intégration | Vitest + Postgres | `POST /api/public/tickets` (CORS, clé, types, captures), OAuth token + `/api/mcp` (Bearer, HMAC, expiry), accès par équipe/projet, assignation, invitations, portée des agents MCP | `npm run test:integration` |
 | E2E | Playwright | Login (clé + A2F), garde `/admin`, `/widget.js` servi | `npm run test:e2e` |
 
 Les tests d'intégration et E2E nécessitent une base : `docker compose up -d db` puis
@@ -143,12 +143,23 @@ npm run dev
 | `DATABASE_URL` | Connexion Postgres |
 | `AUTH_SECRET` | Secret NextAuth (chaîne aléatoire longue) |
 | `ADMIN_ACCESS_KEY` | Clé d'accès admin (auth principale, `openssl rand -hex 32`) — comparée en temps constant |
-| `ADMIN_TOTP_SECRET` | Secret TOTP base32 (`openssl rand -base32 20`) — si défini, un code A2F à 6 chiffres est exigé à chaque connexion. URI pour l'app d'authentification : `otpauth://totp/Tessera:admin?secret=...&issuer=Tessera` |
+| `ADMIN_TOTP_SECRET` | Secret TOTP base32 (`openssl rand -base32 20`) de la clé d'accès admin. S'il est défini, **l'A2F devient obligatoire pour tous** : chaque compte active sa propre A2F (page « Mon compte », ou dès l'acceptation de son invitation) avant d'accéder aux tickets. URI pour l'app d'authentification : `otpauth://totp/Tessera:admin?secret=...&issuer=Tessera` |
 | `AUTH_URL` | URL publique de Tessera (ex: `https://tessera.ton-domaine.fr`) |
 | `UPLOAD_DIR` | Dossier de stockage des captures (volume Docker) |
 | `SMTP_HOST/PORT/USER/PASS/FROM` | Envoi des notifications email (optionnel) |
-| `ADMIN_EMAIL` | Email de connexion admin + destinataire des notifications |
+| `ADMIN_EMAIL` | Email de connexion admin (seed) ; reçoit en plus les notifications de tous les projets |
 | `ADMIN_PASSWORD` | Mot de passe initial de l'admin (seed) |
+
+## Équipes, accès par projet et assignation
+
+- Chaque projet appartient à une **équipe** (`/admin/teams`). Un **admin** d'équipe voit tous ses projets, gère leurs réglages, invite et retire des membres. Un **membre** ne voit que les projets cochés pour lui sur la page de l'équipe.
+- **Invitation par email** : lien à usage unique valable 7 jours (aussi affiché une fois à l'admin, utile sans SMTP). La personne choisit son mot de passe ; un compte existant est simplement rattaché à l'équipe.
+- **Assignation** : un ticket s'assigne à une personne ayant accès à son projet ; filtres « Mes tickets », « Non assignés » et par **tag** dans la liste.
+- **Agents MCP** : un agent appartient à son créateur et a exactement ses accès. Seul son propriétaire peut l'autoriser en OAuth.
+- **Emails** : nouveau ticket et changement de statut sont envoyés à toutes les personnes ayant accès au projet (plus `ADMIN_EMAIL`) ; une assignation prévient la personne assignée.
+- La **clé d'accès** (`ADMIN_ACCESS_KEY`) reste un super-admin qui voit tout.
+- **Mise à jour d'une instance existante** : au démarrage, les comptes existants deviennent admins d'une « Équipe principale » qui reçoit tous les projets. S'il n'y a qu'un compte, les agents existants lui sont rattachés ; sinon ils restent globaux (gérés avec la clé d'accès).
+- A2F perdue : remettre `totpEnabled` à `false` et `totpSecret` à `NULL` pour ce compte en base.
 
 ## Flux d'un ticket
 

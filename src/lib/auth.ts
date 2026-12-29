@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { timingSafeEqual } from "crypto";
 import { verifyTotp } from "./totp";
 import { prisma } from "./db";
+import { ACCESS_KEY_ADMIN_ID } from "./access";
 
 function checkAccessKey(provided: string): boolean {
   const expected = process.env.ADMIN_ACCESS_KEY ?? "";
@@ -29,8 +30,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // Premier facteur : clé d'accès (ADMIN_ACCESS_KEY, temps constant) ou email + mot de passe
         const accessKey = String(credentials?.accessKey ?? "");
         let sessionUser: { id: string; email: string; name?: string } | null = null;
+        // Second facteur : secret partagé (ADMIN_TOTP_SECRET) pour la clé d'accès et les comptes
+        // qui n'ont pas encore leur propre A2F ; secret personnel dès qu'il est activé.
+        let totpSecret = process.env.ADMIN_TOTP_SECRET ?? "";
         if (accessKey && checkAccessKey(accessKey)) {
-          sessionUser = { id: "access-key-admin", email: "admin@tessera.local", name: "Admin" };
+          sessionUser = { id: ACCESS_KEY_ADMIN_ID, email: "admin@tessera.local", name: "Admin" };
         } else {
           if (!credentials?.email || !credentials?.password) return null;
           const user = await prisma.user.findUnique({
@@ -40,9 +44,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           const valid = await bcrypt.compare(String(credentials.password), user.password);
           if (!valid) return null;
           sessionUser = { id: user.id, email: user.email, name: user.name ?? undefined };
+          if (user.totpEnabled && user.totpSecret) totpSecret = user.totpSecret;
         }
-        // Second facteur : TOTP (A2F) obligatoire si ADMIN_TOTP_SECRET est défini
-        const totpSecret = process.env.ADMIN_TOTP_SECRET ?? "";
         if (totpSecret) {
           const token = String(credentials?.totp ?? "");
           if (!verifyTotp(totpSecret, token, 1)) return null;

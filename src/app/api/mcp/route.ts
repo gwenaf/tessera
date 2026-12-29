@@ -9,7 +9,9 @@ import { prisma } from "@/lib/db";
 import { MCP_HEADERS, verifyMcpRequest } from "@/lib/mcp-auth";
 import { notifyStatusChange } from "@/lib/mail";
 import { STATUS_LABELS, PRIORITY_LABELS, TYPE_LABELS } from "@/lib/constants";
-import type { TicketStatus, TicketType, Priority, McpAgent } from "@prisma/client";
+import type { TicketStatus, TicketType, Priority } from "@prisma/client";
+import { agentActor, projectScope, ticketScope, type Actor } from "@/lib/access";
+import { assignTicket, normalizeTags } from "@/lib/tickets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,16 +24,18 @@ function text(data: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] };
 }
 
-function findTicketWhere(id: string) {
-  return { OR: [{ id }, { id: { startsWith: id } }] };
+// Tous les outils passent par cette portée : un ticket hors des accès de l'acteur est « introuvable ».
+function findTicketWhere(actor: Actor, id: string) {
+  return { AND: [ticketScope(actor), { OR: [{ id }, { id: { startsWith: id } }] }] };
 }
 
-function registerTools(server: McpServer) {
+function registerTools(server: McpServer, actor: Actor) {
   server.registerTool(
     "list_projects",
-    { description: "Liste tous les projets Tessera (clients) avec le nombre de tickets.", inputSchema: {} },
+    { description: "Liste les projets Tessera (clients) accessibles, avec le nombre de tickets.", inputSchema: {} },
     async () => {
       const projects = await prisma.project.findMany({
+        where: projectScope(actor),
         orderBy: { name: "asc" },
         include: { _count: { select: { tickets: true } } },
       });
@@ -42,12 +46,14 @@ function registerTools(server: McpServer) {
   server.registerTool(
     "list_tickets",
     {
-      description: "Liste les tickets avec filtres optionnels (statut, type, priorité, projet, recherche texte).",
+      description: "Liste les tickets avec filtres optionnels (statut, type, priorité, projet, tag, assignation, recherche texte).",
       inputSchema: {
         status: z.enum(TICKET_STATUS_VALUES).optional(),
         type: z.enum(TICKET_TYPE_VALUES).optional(),
         priority: z.enum(PRIORITY_VALUES).optional(),
         projectId: z.string().optional(),
+        tag: z.string().optional(),
+        assignee: z.string().optional().describe("Email de la personne assignée, ou \"none\" pour les tickets non assignés"),
         q: z.string().optional().describe("Recherche dans le titre et la description"),
         limit: z.number().int().min(1).max(100).default(20),
       },
@@ -55,6 +61,9 @@ function registerTools(server: McpServer) {
     async (args) => {
       const tickets = await prisma.ticket.findMany({
         where: {
+          ...ticketScope(actor),
+          ...(args.tag ? { tags: { has: args.tag.toLowerCase() } } : {}),
+          ...(args.assignee === "none" ? { assigneeId: null } : args.assignee ? { assignee: { email: args.assignee.toLowerCase() } } : {}),
           ...(args.status ? { status: args.status as TicketStatus } : {}),
           ...(args.type ? { type: args.type as TicketType } : {}),
           ...(args.priority ? { priority: args.priority as Priority } : {}),
@@ -65,7 +74,11 @@ function registerTools(server: McpServer) {
         },
         orderBy: { createdAt: "desc" },
         take: args.limit,
-        include: { project: { select: { id: true, name: true } }, _count: { select: { attachments: true, comments: true } } },
+        include: {
+          project: { select: { id: true, name: true } },
+          assignee: { select: { email: true } },
+          _count: { select: { attachments: true, comments: true } },
+        },
       });
       return text(
         tickets.map((t) => ({
@@ -76,6 +89,7 @@ function registerTools(server: McpServer) {
           type: t.type,
           priority: t.priority,
           tags: t.tags,
+          assignee: t.assignee?.email ?? null,
           project: t.project,
           url: t.url,
           reporter: t.reporterName ?? t.reporterEmail,
@@ -95,9 +109,10 @@ function registerTools(server: McpServer) {
     },
     async (args) => {
       const ticket = await prisma.ticket.findFirst({
-        where: findTicketWhere(args.id),
+        where: findTicketWhere(actor, args.id),
         include: {
           project: { select: { id: true, name: true } },
+          assignee: { select: { email: true, name: true } },
           attachments: { select: { id: true, filename: true, mime: true, size: true, createdAt: true } },
           comments: { orderBy: { createdAt: "asc" } },
           activities: { orderBy: { createdAt: "desc" }, take: 50 },
@@ -125,7 +140,7 @@ function registerTools(server: McpServer) {
       },
     },
     async (args) => {
-      const project = await prisma.project.findUnique({ where: { id: args.projectId } });
+      const project = await prisma.project.findFirst({ where: { id: args.projectId, ...projectScope(actor) } });
       if (!project) return { content: [{ type: "text" as const, text: `Projet introuvable: ${args.projectId}` }], isError: true };
       const ticket = await prisma.ticket.create({
         data: {
@@ -137,7 +152,7 @@ function registerTools(server: McpServer) {
           url: args.url ?? null,
           reporterName: args.reporterName ?? "Agent IA",
           reporterEmail: args.reporterEmail ?? null,
-          tags: (args.tags ?? []).map((t) => t.toLowerCase()),
+          tags: normalizeTags(args.tags ?? []),
           activities: { create: { kind: "TICKET_CREATED", message: "Ticket créé via l'API MCP (agent IA)." } },
         },
       });
@@ -152,7 +167,7 @@ function registerTools(server: McpServer) {
       inputSchema: { id: z.string().min(1), status: z.enum(TICKET_STATUS_VALUES) },
     },
     async (args) => {
-      const ticket = await prisma.ticket.findFirst({ where: findTicketWhere(args.id), include: { project: true } });
+      const ticket = await prisma.ticket.findFirst({ where: findTicketWhere(actor, args.id), include: { project: true } });
       if (!ticket) return { content: [{ type: "text" as const, text: `Ticket introuvable: ${args.id}` }], isError: true };
       if (ticket.status === args.status) return text({ id: ticket.id, status: ticket.status, unchanged: true });
       const updated = await prisma.ticket.update({ where: { id: ticket.id }, data: { status: args.status as TicketStatus } });
@@ -175,7 +190,7 @@ function registerTools(server: McpServer) {
       inputSchema: { id: z.string().min(1), priority: z.enum(PRIORITY_VALUES) },
     },
     async (args) => {
-      const ticket = await prisma.ticket.findFirst({ where: findTicketWhere(args.id) });
+      const ticket = await prisma.ticket.findFirst({ where: findTicketWhere(actor, args.id) });
       if (!ticket) return { content: [{ type: "text" as const, text: `Ticket introuvable: ${args.id}` }], isError: true };
       const updated = await prisma.ticket.update({ where: { id: ticket.id }, data: { priority: args.priority as Priority } });
       await prisma.activity.create({
@@ -196,7 +211,7 @@ function registerTools(server: McpServer) {
       inputSchema: { id: z.string().min(1), type: z.enum(TICKET_TYPE_VALUES) },
     },
     async (args) => {
-      const ticket = await prisma.ticket.findFirst({ where: findTicketWhere(args.id) });
+      const ticket = await prisma.ticket.findFirst({ where: findTicketWhere(actor, args.id) });
       if (!ticket) return { content: [{ type: "text" as const, text: `Ticket introuvable: ${args.id}` }], isError: true };
       const updated = await prisma.ticket.update({ where: { id: ticket.id }, data: { type: args.type as TicketType } });
       await prisma.activity.create({
@@ -211,13 +226,45 @@ function registerTools(server: McpServer) {
   );
 
   server.registerTool(
+    "update_ticket_tags",
+    {
+      description: "Remplace les tags d'un ticket (liste complète ; liste vide pour tout retirer).",
+      inputSchema: { id: z.string().min(1), tags: z.array(z.string().max(50)).max(20) },
+    },
+    async (args) => {
+      const ticket = await prisma.ticket.findFirst({ where: findTicketWhere(actor, args.id) });
+      if (!ticket) return { content: [{ type: "text" as const, text: `Ticket introuvable: ${args.id}` }], isError: true };
+      const updated = await prisma.ticket.update({ where: { id: ticket.id }, data: { tags: normalizeTags(args.tags) } });
+      return text({ id: updated.id, shortId: updated.id.slice(0, 8), tags: updated.tags });
+    }
+  );
+
+  server.registerTool(
+    "assign_ticket",
+    {
+      description: "Assigne un ticket à un membre ayant accès au projet (par email), ou retire l'assignation (assignee: null).",
+      inputSchema: { id: z.string().min(1), assignee: z.string().email().nullable() },
+    },
+    async (args) => {
+      const ticket = await prisma.ticket.findFirst({ where: findTicketWhere(actor, args.id), include: { project: true } });
+      if (!ticket) return { content: [{ type: "text" as const, text: `Ticket introuvable: ${args.id}` }], isError: true };
+      try {
+        const user = await assignTicket(ticket, args.assignee ? { email: args.assignee.toLowerCase() } : null, actor);
+        return text({ id: ticket.id, shortId: ticket.id.slice(0, 8), assignee: user?.email ?? null });
+      } catch (err) {
+        return { content: [{ type: "text" as const, text: (err as Error).message }], isError: true };
+      }
+    }
+  );
+
+  server.registerTool(
     "add_comment",
     {
       description: "Ajoute un commentaire (ou une note interne) à un ticket.",
       inputSchema: { id: z.string().min(1), body: z.string().min(1).max(5000), isInternal: z.boolean().default(false) },
     },
     async (args) => {
-      const ticket = await prisma.ticket.findFirst({ where: findTicketWhere(args.id) });
+      const ticket = await prisma.ticket.findFirst({ where: findTicketWhere(actor, args.id) });
       if (!ticket) return { content: [{ type: "text" as const, text: `Ticket introuvable: ${args.id}` }], isError: true };
       const comment = await prisma.comment.create({
         data: { ticketId: ticket.id, author: "Agent IA (MCP)", body: args.body, isInternal: args.isInternal },
@@ -230,15 +277,22 @@ function registerTools(server: McpServer) {
   );
 }
 
+function findAgentByKeyId(keyId: string) {
+  return prisma.mcpAgent.findUnique({ where: { keyId }, include: { owner: { select: { id: true } } } });
+}
+
 async function handle(req: NextRequest): Promise<Response> {
   // --- Authentification : Bearer (OAuth) OU signature HMAC ---
   const authz = req.headers.get("authorization");
-  let agent: McpAgent | null = null;
+  let agent: Awaited<ReturnType<typeof findAgentByKeyId>> = null;
   let rawBody = "";
 
   if (authz?.startsWith("Bearer ")) {
     const tokenHash = createHash("sha256").update(authz.slice(7).trim()).digest("hex");
-    const accessToken = await prisma.mcpAccessToken.findUnique({ where: { tokenHash }, include: { agent: true } });
+    const accessToken = await prisma.mcpAccessToken.findUnique({
+      where: { tokenHash },
+      include: { agent: { include: { owner: { select: { id: true } } } } },
+    });
     if (accessToken && accessToken.expiresAt > new Date() && accessToken.agent.active) {
       agent = accessToken.agent;
     }
@@ -247,7 +301,7 @@ async function handle(req: NextRequest): Promise<Response> {
     const timestamp = req.headers.get(MCP_HEADERS.timestamp);
     const signature = req.headers.get(MCP_HEADERS.signature);
     if (keyId && timestamp && signature) {
-      const found = await prisma.mcpAgent.findUnique({ where: { keyId } });
+      const found = await findAgentByKeyId(keyId);
       if (found?.active) {
         rawBody = req.method === "POST" || req.method === "PUT" || req.method === "PATCH" ? await req.text() : "";
         const path = new URL(req.url).pathname;
@@ -278,7 +332,7 @@ async function handle(req: NextRequest): Promise<Response> {
 
   // --- Serveur MCP stateless : une instance par requête ---
   const server = new McpServer({ name: "tessera", version: "0.1.0" });
-  registerTools(server);
+  registerTools(server, agentActor(agent));
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
 
   // Le body a été consommé pour la vérification de signature : on reconstruit la Request.
